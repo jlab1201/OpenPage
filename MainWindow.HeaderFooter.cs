@@ -86,6 +86,7 @@ public partial class MainWindow
     /// <param name="click">Where the user clicked (Editor coordinates): the caret goes there.</param>
     public void BeginHeaderFooterEdit(int pageIndex, HeaderFooterKind kind, Point? click = null)
     {
+        if (RefuseWhileLocked()) return; // a protected .docx (MainWindow.Password.cs)
         if (_pages.Count == 0) RepaginateNow(true);
         if (_pages.Count == 0) return;
         if (_hfMode)

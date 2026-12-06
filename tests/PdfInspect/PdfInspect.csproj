@@ -24,5 +24,6 @@
     <Compile Include="..\..\Document\PdfEdit\WinPdf.cs" Link="app\WinPdf.cs" />
     <Compile Include="..\..\Document\OfficeCrypto\OoxmlDecryptor.cs" Link="app\OoxmlDecryptor.cs" />
     <Compile Include="..\..\Document\OfficeCrypto\CompoundFile.cs" Link="app\CompoundFile.cs" />
+    <Compile Include="..\..\Document\OfficeCrypto\DocxProtection.cs" Link="app\DocxProtection.cs" />
   </ItemGroup>
 </Project>

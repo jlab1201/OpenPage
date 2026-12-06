@@ -109,8 +109,8 @@ public partial class MainWindow : Window
         _coreProps = CoreProperties.Read(loaded.SourcePackage); // File › Info properties (MainWindow.Backstage.cs)
         _openedWithPassword = false; // set by OpenFile for a decrypted .docx (MainWindow.Password.cs)
         _encryptedSource = _nextEncryptedSource; _nextEncryptedSource = false; // an encrypted PDF converted to a document stays "encrypted" (MainWindow.Session.cs)
-        _editRestricted = Document.OfficeCrypto.DocxProtection.HasRestrictions(loaded.SourcePackage);
         SetDocument(loaded.Doc, loaded.Page, path);
+        ReadProtection(loaded.SourcePackage); // a protected .docx opens read-only until its password is entered (MainWindow.Password.cs)
         UpdateInfoBar();
         OnRevisionsDocumentReplaced(); // MainWindow.Revisions.cs
     }
@@ -133,7 +133,7 @@ public partial class MainWindow : Window
         InfoIcon.Text = warn ? "\uE7BA" : "\uE946";
         InfoIcon.SetResourceReference(TextBlock.ForegroundProperty, warn ? "InfoBarWarnIcon" : "InfoBarInfoIcon");
         SaveCopyButton.Visibility = warn ? Visibility.Visible : Visibility.Collapsed;
-        InfoBar.Visibility = warn || _preserved.Count > 0 || _pdfSource != null || _pdfEdit != null || _openedWithPassword ? Visibility.Visible : Visibility.Collapsed;
+        InfoBar.Visibility = warn || _preserved.Count > 0 || _pdfSource != null || _pdfEdit != null || _openedWithPassword || IsEditLocked ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SetDocument(FlowDocument doc, PageSetup page, string path)
@@ -245,6 +245,13 @@ public partial class MainWindow : Window
         if (_pdfEdit != null) return SaveFromPdfMode(path, removePassword); // Edit as PDF: .pdf = a copy, other types convert (MainWindow.PdfEdit.cs)
         var ext = Path.GetExtension(path).ToLowerInvariant();
         if (ext == ".pdf") return SavePdfCopy(path); // Save As › PDF (MainWindow.Pdf.cs)
+        // a protected .docx that is still locked: only a .docx copy (with its protection) or Remove Password with the password
+        if (IsEditLocked && ext != ".docx")
+        {
+            Inform("This document is protected. Enter the password to edit it before saving it in another format.");
+            return false;
+        }
+        if (IsEditLocked && !removePassword) return SaveLockedCopy(path);
         if (ext == ".txt" && HasFormatting() &&
             MessageBox.Show(this, "Saving as plain text will lose all formatting, pictures and tables. Continue?",
                 "OpenPage", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK)
@@ -263,12 +270,20 @@ public partial class MainWindow : Window
             Mouse.OverrideCursor = Cursors.Wait;
             RepairEmbeddedNow(); // MainWindow.UndoRepair.cs
             EmbeddedRepair.ResetSkipped();
-            // Remove password: the editing restrictions leave the kept package (and so this and later saves)
-            var package = removePassword && _editRestricted && ext == ".docx" ? Document.OfficeCrypto.DocxProtection.RemoveRestrictions(_sourcePackage) : _sourcePackage;
+            // Remove password: the editing restrictions leave the kept package (and so this and later saves), only after their
+            // password was verified (MainWindow.Password.cs); cancelled or impossible: nothing is saved
+            var package = _sourcePackage;
+            if (removePassword && _editRestricted && ext == ".docx")
+            {
+                Mouse.OverrideCursor = null;
+                package = PackageWithoutProtection();
+                if (package == null) return false;
+                Mouse.OverrideCursor = Cursors.Wait;
+            }
             using (ext != ".docx" ? SuspendAllPageLayout() : null) // .rtf/.txt serialize effective values
                 FileFormats.Save(Editor.Document, _page, path, package, _sections, _review, CorePropertiesFinisher()); // one atomic write
             var withoutPassword = _openedWithPassword || package != _sourcePackage;
-            if (package != _sourcePackage) { _sourcePackage = package; _editRestricted = false; }
+            if (package != _sourcePackage) { _sourcePackage = package; ReadProtection(package); }
             _openedWithPassword = false; // the saved file has no password
             _path = path;
             _dirty = false;
@@ -694,6 +709,14 @@ public partial class MainWindow : Window
             action = () => EndHeaderFooterEdit(); // MainWindow.HeaderFooter.cs
         }
 
+        // a protected .docx that is locked (MainWindow.Password.cs): only the file, find and view keys work
+        if (IsEditLocked && (action != null || key is Key.F9) && !(ctrl && key is Key.N or Key.O or Key.S or Key.P or Key.F or Key.G
+                || ctrlShift && key == Key.S || mods == ModifierKeys.None && key is Key.F12 or Key.F1))
+        {
+            e.Handled = true;
+            RefuseWhileLocked();
+            return;
+        }
         if (action == null && HandleFieldKey(key, mods)) { e.Handled = true; return; } // F9 / Shift+F9 / Alt+F9 (MainWindow.Fields.cs)
         if (action != null)
         {

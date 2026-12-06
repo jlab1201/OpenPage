@@ -315,6 +315,7 @@ public partial class MainWindow
     public bool BeginNoteEdit(NoteInfo note, Point? click = null)
     {
         if (note?.Content == null) return false;
+        if (RefuseWhileLocked()) return false; // a protected .docx (MainWindow.Password.cs)
         if (IsEditingHeaderFooter) EndHeaderFooterEdit(restoreCaret: false);
         if (_noteBox != null) CloseNoteBox();
         if (FindPlacement(note).Page == null) RepaginateNow(true);

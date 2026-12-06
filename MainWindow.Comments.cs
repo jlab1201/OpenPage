@@ -185,9 +185,9 @@ public partial class MainWindow
     {
         var card = new CommentCard(c);
         card.Activated += k => SelectComment(k.Comment, focusBody: true);
-        card.ReplyRequested += k => ReplyToComment(k.Comment);
-        card.ResolveToggled += k => ToggleResolved(k.Comment);
-        card.DeleteRequested += (_, target) => DeleteComment(target);
+        card.ReplyRequested += k => { if (!RefuseWhileLocked()) ReplyToComment(k.Comment); }; // locked: a protected .docx (MainWindow.Password.cs)
+        card.ResolveToggled += k => { if (!RefuseWhileLocked()) ToggleResolved(k.Comment); };
+        card.DeleteRequested += (_, target) => { if (!RefuseWhileLocked()) DeleteComment(target); };
         card.EditorFocused += (box, comment) => EnterCommentBox(box, comment);
         card.ContentChanged += comment =>
         {
@@ -204,6 +204,7 @@ public partial class MainWindow
     private void EnterCommentBox(RichTextBox box, CommentInfo comment)
     {
         if (IsEditingHeaderFooter) return;
+        box.IsReadOnly = IsEditLocked; // a protected .docx (MainWindow.Password.cs)
         _commentBox = box;
         RetargetCommandButtons(box);
         var root = CommentOps.Root(comment);

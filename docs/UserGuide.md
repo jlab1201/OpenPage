@@ -75,9 +75,20 @@ Saving:
 - **Ctrl+S** saves your edits into the PDF itself. OpenPage writes a new file next to it and then replaces the original in one step, so the PDF is never left half-written. Pages you didn't edit are not changed at all.
 - **Save As › PDF** writes a copy and keeps your document open as it is. **Save As › DOCX Document** (or .rtf / .txt) converts the edited PDF and saves the result.
 - **Print** and **File › Export › Create PDF** use the edited PDF.
-- A PDF with an open password keeps that password when you save. If you opened it with its open (user) password rather than its permissions (owner) password, OpenPage rebuilds the file from its pages, so bookmarks, form fields and permission settings aren't kept; a message tells you.
+- A PDF with an open password keeps that password when you save, and a PDF with permission restrictions keeps them: saving changes to it needs its owner password (see "PDFs with permission restrictions"). If you opened it with its open (user) password rather than its permissions (owner) password, OpenPage rebuilds the file from its pages, so bookmarks and form fields aren't kept; a message tells you.
 
 Limitations of editing as a PDF: new and changed text is drawn with an installed font that matches the PDF's font (embedded subset fonts such as "ABCDEF+Calibri" use the installed Calibri; a font you don't have is replaced by a similar one), so changed lines can look slightly different from the rest. Editing a block replaces its original letters, so a word inside a paragraph changes only its own line unless the text no longer fits. Text runs that share a line are one block; superscripts and table cells are separate blocks. Kerning between the new letters and character spacing effects aren't reproduced; underlines and highlights drawn as separate shapes stay where they were. There is no autosave while a PDF is edited as a PDF.
+
+### PDFs with permission restrictions
+
+Some PDFs have a permissions (owner) password that forbids printing, copying or changes. OpenPage respects these restrictions and never bypasses them; each forbidden action needs the owner password:
+
+- You can always read, zoom and search such a PDF. If it has no open password it opens without asking.
+- **Changes not allowed**: Edit as PDF is view-only. The message bar says so and offers **Enter owner password to edit...**; after the correct owner password you can edit, and saving keeps the passwords and the restrictions.
+- **Printing not allowed**: **Print** and **Print Preview** ask for the owner password first; Cancel prints nothing.
+- **Copying not allowed**: converting the PDF (**PDF › Convert**, **Convert to editable document**, or Save As .docx, .rtf or .txt) needs the owner password, and Copy and Cut don't work in the text you edit. If you open such a PDF with **Convert** and cancel the owner password, it opens as a PDF instead (view-only where its permissions say so).
+- **Remove Password**, and **Remove Watermark** when the copy is saved without the password, need the owner password whenever the PDF has restrictions, also when you opened it with its open password.
+- Once you've entered the correct owner password, OpenPage doesn't ask for it again until you close the PDF. A wrong one is asked again; Cancel does nothing.
 
 ### Removing watermarks
 
@@ -104,9 +115,9 @@ If the watermark isn't in the list, search for its text.
 
 **Remove Selected** saves the result as a new PDF named "*name* (no watermark).pdf" (you can choose another name; saving over the original asks first), opens it in place of the original and checks it again; the status bar says how many items were removed. Your unsaved edits are included. Everything else on the pages stays exactly as it was.
 
-When you **convert** a PDF into an editable document, **Leave out watermarks** in the open dialog (on by default) removes the watermarks OpenPage is sure about first, so they don't turn into text or pictures; the message bar names them.
+When you **convert** a PDF into an editable document, **Leave out watermarks** in the open dialog (off by default; watermarks are never removed automatically unless you tick it) removes the watermarks OpenPage is sure about first, so they don't turn into text or pictures; the message bar names them.
 
-In a Word document, **Layout › Watermark › Remove Watermark** removes the watermark (such as CONFIDENTIAL or DRAFT, or a picture behind the text) from every header.
+In a Word document, **Layout › Watermark › Remove Watermark** removes the watermark (such as CONFIDENTIAL or DRAFT, or a picture behind the text) from every header. It asks you to confirm first and reminds you to only remove watermarks from documents you own or have permission to modify. In a protected Word document it is turned off until you enter the protection password (see "Protected Word documents").
 
 Limitations: a watermark that is part of a scanned page image can't be removed, and neither can a watermark merged into one picture with the page's content. OpenPage can't add watermarks.
 
@@ -126,18 +137,29 @@ Limitations: form fields and links that point to pages of other files are not ke
 
 ### Removing a password
 
-OpenPage can save a copy of a protected PDF or Word document without its password. Only do this for documents you own or may change.
+OpenPage can save a copy of a protected PDF or Word document without its password, but only when you know the password. Only remove passwords or restrictions from documents you own or have permission to modify. OpenPage never removes a protection without its password.
 
-- Open the document (a password-protected .docx asks for its password; a PDF that only restricts printing, copying or changes opens normally).
+- Open the document (a password-protected .docx asks for its password; a PDF that only restricts printing, copying or changes opens without asking, view-only for what it forbids).
 - Choose **File › Info › Remove Password**. This opens Save As with the name "*name* (no password)" and **Remove password** ticked. You can also tick **Remove password** in any Save As.
-- For a PDF that only restricts permissions, OpenPage asks for its owner password first and does not continue if it is wrong.
-- Word documents that restrict editing lose the restriction too.
+- Whenever a PDF has restrictions (printing, copying or changes), OpenPage asks for its owner password first and does not continue if it is wrong.
+- A Word document that restricts editing keeps the restriction unless you enter its protection password (see "Protected Word documents"). A restriction without a password is removed without asking.
+
+### Protected Word documents
+
+A .docx can restrict editing (Restrict Editing: read-only, comments, tracked changes or forms only) or have a password to modify. OpenPage honours these protections:
+
+- The document opens read-only. The message bar says "This document is protected. Enter the password to edit." Click **Enter Password...** (or **File › Info › Enter Password**) and type the protection password. If it is right, you can edit the document for this session.
+- OpenPage keeps it simple: any kind of restriction makes the whole document read-only until the password is entered, even where the original app would allow some changes (for example comments or form fields).
+- While it is read-only, the ribbon's editing tabs, headers and footers, notes, comments, Replace, **Inspect Document › Remove All** and **Remove Watermark** are turned off. Saving writes the file exactly as it was opened, with its protection; saving it as .rtf or .txt isn't possible until the password is entered. A PDF copy can still be saved or printed.
+- After you enter the password, saving still keeps the protection. To save a copy without it, use **Remove Password** (see above); it doesn't ask again if you've already entered the password.
+- A protection without a password shows **Edit Document** instead, which allows editing without asking.
+- If the protection uses a password format OpenPage can't check, the document stays read-only and the protection can't be removed.
 
 A password-protected .docx can be opened with its password, but OpenPage always saves .docx files without a password. Protected documents are never written to AutoRecover, so no unprotected copy is left in the data folder.
 
 ### Converting a PDF into an editable document
 
-With **Convert to editable document** the conversion runs with a busy cursor and the progress in the status bar; a message bar then says the document was converted from a PDF. With **Leave out watermarks** (on by default) the watermarks OpenPage is sure about are left out (see "Removing watermarks").
+With **Convert to editable document** the conversion runs with a busy cursor and the progress in the status bar; a message bar then says the document was converted from a PDF. With **Leave out watermarks** (off by default) the watermarks OpenPage is sure about are left out (see "Removing watermarks").
 
 What is converted:
 
@@ -153,7 +175,7 @@ What is converted:
 
 Saving: **Ctrl+S never changes the PDF.** It opens Save As with DOCX Document (.docx) selected; from then on the document is a normal .docx file. To get a PDF again, choose **PDF (*.pdf)** in Save As (or File › Export › Create PDF): this writes a PDF and leaves your document as it is.
 
-If the PDF is protected with a password, OpenPage asks for it. Scanned pages that contain no text are inserted as pictures (OpenPage can't recognise the text in them). A damaged file shows a message and nothing changes.
+If the PDF is protected with a password, OpenPage asks for it. If its permissions don't allow copying its content, converting it also needs its owner password (see "PDFs with permission restrictions"). Scanned pages that contain no text are inserted as pictures (OpenPage can't recognise the text in them). A damaged file shows a message and nothing changes.
 
 Limitations: the converted document is made for editing, not for an exact copy of the look. Shapes stay at their place on the page while the text moves when you edit, so they can end up next to different text. A chart converted as a picture can't be edited piece by piece. Gradients, patterns and transparency in drawings come out as plain colours or are left out, and page backgrounds are left out. Text boxes, sidebars, forms, footnotes and tables without lines come in as ordinary paragraphs, sometimes in a different order. Running headers and footers and page numbers are left out. Rotated text is added as plain paragraphs. Fonts you don't have are replaced by similar ones.
 
@@ -394,6 +416,10 @@ OpenPage keeps its settings (window size, zoom, recent files, your user name), y
 An installed copy (made by the installer, either for all users or for your account only) always uses **%LOCALAPPDATA%\OpenPage** instead; the installer marks it with a small OpenPage.installed file next to OpenPage.exe, and a copy inside Program Files counts as installed too. If the OpenPage-data folder can't be written, for example on a read-only drive or on a locked USB stick, OpenPage also uses **%LOCALAPPDATA%\OpenPage**.
 
 To reset OpenPage to its defaults, close it and delete the OpenPage-data folder. To remove OpenPage completely, delete OpenPage.exe and that folder; nothing else is left behind except a small unpacked runtime cache in your temporary folder.
+
+## Acceptable use
+
+Use OpenPage only on documents you own or have permission to change. OpenPage never cracks, guesses or bypasses passwords: a protection is lifted only when you give its password. See the [Acceptable Use policy](https://github.com/jlab1201/OpenPage/blob/main/ACCEPTABLE_USE.md), also included as ACCEPTABLE_USE.md next to OpenPage.exe and linked from **File › About**.
 
 ## Troubleshooting and limitations
 

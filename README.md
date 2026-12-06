@@ -46,4 +46,6 @@ Not code-signed, so SmartScreen may warn: click **More info**, then **Run anyway
 
 MIT. See [LICENSE.txt](LICENSE.txt) and [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
+Use OpenPage only on documents you own or have permission to change. See the [Acceptable Use policy](ACCEPTABLE_USE.md). OpenPage never cracks or bypasses passwords.
+
 <sub>Microsoft Word and Adobe Acrobat Reader are trademarks of their respective owners. OpenPage is not affiliated with or endorsed by them.</sub>

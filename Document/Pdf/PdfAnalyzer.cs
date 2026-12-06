@@ -34,8 +34,32 @@ internal static class PdfAnalyzer
     private const string StrongBullets = "•◦▪▫■□●○‣⁃∙➢►▶✓✔❖◆◇";
     private static readonly HashSet<string> KeepHyphen = new(StringComparer.OrdinalIgnoreCase) { "self", "well", "all", "half", "cross", "ex", "non", "co" };
 
-    /// <summary>Reads and analyses a PDF. Throws PdfPasswordException (encrypted) or InvalidDataException (not readable).</summary>
-    public static PdfDocModel Analyze(byte[] bytes, string password, Action<int, int> progress = null)
+    /// <summary>Throws PdfPermissionException when the PDF is encrypted, its permission flags deny copying its content and
+    /// neither password nor ownerPassword is its owner password: converting it would bypass that restriction.</summary>
+    internal static void EnsureMayExtract(byte[] bytes, string password, string ownerPassword)
+    {
+        if (!PdfEdit.PdfEditWriter.IsEncrypted(bytes, password)) return;
+        // a file that needs its open password asks for that first (the permissions can't be read without it)
+        try
+        {
+            var options = new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true };
+            if (!string.IsNullOrEmpty(password)) options.Password = password;
+            using var probe = PdfDocument.Open(bytes, options);
+        }
+        catch (PdfDocumentEncryptedException) { throw new PdfPasswordException(!string.IsNullOrEmpty(password)); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("encrypt", StringComparison.OrdinalIgnoreCase))
+                throw new PdfPasswordException(!string.IsNullOrEmpty(password));
+        }
+        if (PdfEdit.PdfEditWriter.GetPermissions(bytes, password).Extract) return;
+        if (PdfEdit.PdfEditWriter.VerifyOwnerPassword(bytes, ownerPassword) || PdfEdit.PdfEditWriter.VerifyOwnerPassword(bytes, password)) return;
+        throw new PdfPermissionException();
+    }
+
+    /// <summary>Reads and analyses a PDF. Throws PdfPasswordException (encrypted), PdfPermissionException (copying the content
+    /// isn't allowed without the owner password: ownerPassword) or InvalidDataException (not readable).</summary>
+    public static PdfDocModel Analyze(byte[] bytes, string password, Action<int, int> progress = null, string ownerPassword = null)
     {
         var model = new PdfDocModel();
         PdfDocument doc;
@@ -55,6 +79,9 @@ internal static class PdfAnalyzer
         var pages = new List<PdfPageData>();
         using (doc)
         {
+            bool encrypted;
+            try { encrypted = doc.IsEncrypted; } catch (Exception) { encrypted = true; }
+            if (encrypted) EnsureMayExtract(bytes, password, ownerPassword); // the content is copied out: the copy permission is needed
             try { model.Pages = doc.NumberOfPages; }
             catch (Exception ex) { throw new InvalidDataException("The file isn't a PDF, or it is damaged and can't be read.", ex); }
             try { model.Title = doc.Information?.Title; } catch (Exception) { }
@@ -766,4 +793,11 @@ internal static class PdfAnalyzer
     }
 
     #endregion
+}
+
+/// <summary>Converting (copying the content out of) a PDF whose permission flags deny copying needs its owner password.</summary>
+public sealed class PdfPermissionException : Exception
+{
+    public PdfPermissionException(string message = null)
+        : base(message ?? "This PDF's permissions don't allow copying its content, so it can't be converted without its owner password.") { }
 }

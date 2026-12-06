@@ -116,6 +116,27 @@ public sealed class PdfEditView : Grid
     public int CurrentPage => _currentPage;
     /// <summary>Read Mode: no selecting or editing, only scrolling and zooming.</summary>
     public bool ReadOnly { get; set; }
+    /// <summary>The PDF's permissions deny changes and no owner password is known (MainWindow.PdfEdit.cs): view-only - pages
+    /// scroll, zoom and Find work; nothing can be selected, typed, moved, inserted, deleted or replaced. Separate from
+    /// ReadOnly, which Read Mode sets and clears.</summary>
+    public bool EditLocked { get; set; }
+    /// <summary>Nothing may change (Read Mode or EditLocked); EditLocked also tells the user why (Message).</summary>
+    private bool Locked(bool tell = true)
+    {
+        if (ReadOnly) return true;
+        if (!EditLocked) return false;
+        if (tell) Message?.Invoke(PdfPermissionLockedText);
+        return true;
+    }
+    /// <summary>The note shown when an edit is refused by EditLocked.</summary>
+    public string PdfPermissionLockedText { get; set; } = "This PDF's permissions don't allow changes.";
+    /// <summary>The PDF's permissions deny copying (extracting) its content and no owner password is known: Copy, Cut and
+    /// dragging text out of the inline text editor are refused (MainWindow.PdfEdit.cs sets it).</summary>
+    public bool CopyLocked { get; set; }
+    /// <summary>The note shown when Copy / Cut is refused by CopyLocked.</summary>
+    public string PdfCopyLockedText { get; set; } = "This PDF's permissions don't allow copying its text.";
+    /// <summary>Self-test: Copy / Cut attempts refused by CopyLocked.</summary>
+    public int CopyRefusals { get; private set; }
     public double VerticalOffset => _scroller.VerticalOffset;
     /// <summary>Self-test: horizontal centre of the current page and of the viewport, both in viewport pixels (null when the page is not shown).</summary>
     public (double Page, double Viewport)? CenterCheck() =>
@@ -600,7 +621,7 @@ public sealed class PdfEditView : Grid
     private void OnMouseMove(PageView v, MouseEventArgs e)
     {
         if (IgnoreMouseHover) return;
-        if (Doc == null || !EditTextMode || ReadOnly) { v.Overlay.Cursor = null; v.Hover.Visibility = Visibility.Collapsed; return; }
+        if (Doc == null || !EditTextMode || ReadOnly || EditLocked) { v.Overlay.Cursor = null; v.Hover.Visibility = Visibility.Collapsed; return; }
         var pos = Pos(e, v.Overlay);
         bool pressed = e.LeftButton == MouseButtonState.Pressed;
         if (_drawShape != null)
@@ -686,6 +707,7 @@ public sealed class PdfEditView : Grid
     private void OnMouseDown(PageView v, MouseButtonEventArgs e)
     {
         if (Doc == null || !EditTextMode || ReadOnly) return;
+        if (EditLocked) { Locked(); return; }
         var pos = Pos(e, v.Overlay);
         if (_editor != null && e.OriginalSource is DependencyObject d && IsInside(d, _editor)) return; // clicks inside the editor
         if (_editor != null) EndEdit(commit: true);
@@ -967,6 +989,7 @@ public sealed class PdfEditView : Grid
     /// <summary>Insert › Shapes: the next drag on a page draws the shape (a click: a default size); Esc cancels.</summary>
     public void BeginInsertShape(PdfShapeKind kind)
     {
+        if (Locked()) return;
         EndEdit(commit: true);
         AddTextMode = false;
         _drawShape = kind;
@@ -1001,6 +1024,7 @@ public sealed class PdfEditView : Grid
     /// <summary>Adds a shape between two points (user space; click = a 120 × 72 pt shape or a 120 pt line from a). Returns its id.</summary>
     public int DrawShape(int page, PdfShapeKind kind, Point a, Point b, bool click = false)
     {
+        if (Locked()) return -1;
         bool line = kind is PdfShapeKind.Line or PdfShapeKind.Arrow;
         if (click) b = new Point(a.X + 120, line ? a.Y : a.Y - 72);
         var o = NewShapeStyle with { Image = null, Shape = kind };
@@ -1016,6 +1040,7 @@ public sealed class PdfEditView : Grid
     /// <summary>Adds a picture or shape to a page as one undoable step and selects it. Returns its id (-1 when the page can't take it).</summary>
     public int InsertObject(int page, PdfObject o, string name)
     {
+        if (Locked()) return -1;
         if (Doc == null || page < 0 || page >= Doc.PageCount) return -1;
         if (!PageEditable(page)) { Message?.Invoke(Doc.Text[page] == null ? "The page is still loading; try again in a moment." : "Pictures and shapes can't be added to rotated pages."); return -1; }
         EndEdit(commit: true);
@@ -1033,6 +1058,7 @@ public sealed class PdfEditView : Grid
     /// </summary>
     public int InsertPicture(byte[] bytes, double? widthPt = null, string name = "Insert Picture")
     {
+        if (Locked()) return -1;
         if (Doc == null) return -1;
         var bmp = DecodePicture(bytes) ?? throw new InvalidDataException("The file isn't a picture OpenPage can read.");
         bytes = PdfPictureBytes(bytes);
@@ -1089,6 +1115,7 @@ public sealed class PdfEditView : Grid
     /// <summary>Shape group of the PDF tab: changes the selected shape (one undo step), else the style of new shapes.</summary>
     public void ApplyShapeStyle(string name, Func<PdfObject, PdfObject> change)
     {
+        if (Locked()) return;
         if (Doc != null && SelectedShape is PdfObject o) Doc.Apply(name, Doc.Edit(SelectedBlock) with { Object = change(o) });
         else NewShapeStyle = change(NewShapeStyle);
         SelectionChanged?.Invoke();
@@ -1264,6 +1291,7 @@ public sealed class PdfEditView : Grid
     /// <summary>Starts editing a block in place (click position → caret; null = end of text).</summary>
     public void BeginEdit(int id, Point? at = null, bool selectWord = false)
     {
+        if (Locked()) return;
         if (Doc == null || !Doc.IsEditable(id) || Doc.IsDeleted(id) || Doc.IsObject(id)) return;
         EndEdit(commit: true);
         int page = Doc.PageOf(id);
@@ -1300,6 +1328,7 @@ public sealed class PdfEditView : Grid
     /// <summary>Add Text: a new, empty text box at a point (user space: left end of the first baseline).</summary>
     public void BeginNewText(int page, double x, double baseline, string text = "")
     {
+        if (Locked()) return;
         EndEdit(commit: true);
         if (!_views.TryGetValue(page, out var v)) { ScrollToPage(page, Rect.Empty); UpdateVisible(); if (!_views.TryGetValue(page, out v)) return; }
         var content = TextContent.Plain(text, NewTextStyle);
@@ -1357,6 +1386,15 @@ public sealed class PdfEditView : Grid
         };
         SpellCheck.SetIsEnabled(editor, false);
         SafePaste.Attach(editor); // pasted rich text: no font locations (Document/SafePaste.cs)
+        // Permissions that deny copying: no Copy / Cut (keys, context menu) and no drag of text out of the editor.
+        CommandManager.AddPreviewExecutedHandler(editor, (_, e) =>
+        {
+            if (!CopyLocked || (e.Command != ApplicationCommands.Copy && e.Command != ApplicationCommands.Cut)) return;
+            e.Handled = true;
+            CopyRefusals++;
+            Message?.Invoke(PdfCopyLockedText);
+        });
+        DataObject.AddCopyingHandler(editor, (_, e) => { if (CopyLocked) e.CancelCommand(); });
         editor.SetResourceReference(Control.BorderBrushProperty, "AccentBrush");
         TextOptions.SetTextFormattingMode(editor, TextFormattingMode.Ideal);
         _editBaselineDip = BaselineToDip(v.Page, firstBaseline);
@@ -1572,6 +1610,7 @@ public sealed class PdfEditView : Grid
 
     public void MoveBlock(int id, double dx, double dy)
     {
+        if (Locked()) return;
         if (Doc == null || !Doc.IsEditable(id) || dx == 0 && dy == 0) return;
         var st = Doc.Edit(id);
         if (st.Object is PdfObject o) Doc.Apply("Move", st with { Object = o with { Rect = Rect.Offset(o.Rect, dx, dy) } }); // a picture / shape: its own rectangle
@@ -1581,6 +1620,7 @@ public sealed class PdfEditView : Grid
 
     public bool DeleteSelected()
     {
+        if (Locked()) return false;
         if (Doc == null || SelectedBlock < 0 || IsEditing || !Doc.IsEditable(SelectedBlock)) return false;
         var id = SelectedBlock;
         Doc.Apply("Delete", Doc.Edit(id) with { Deleted = true });
@@ -1622,6 +1662,7 @@ public sealed class PdfEditView : Grid
     /// <summary>Ribbon formatting: the editor's selection (all of it when nothing is selected) or the whole selected block.</summary>
     public void ApplyFormat(string name, Func<RunStyle, RunStyle> change, DependencyProperty property, Func<object, object> editorValue)
     {
+        if (Locked()) return;
         if (_editor != null)
         {
             var range = _editor.Selection.IsEmpty ? new TextRange(_editor.Document.ContentStart, _editor.Document.ContentEnd) : new TextRange(_editor.Selection.Start, _editor.Selection.End);
@@ -1899,6 +1940,7 @@ public sealed class PdfEditView : Grid
     /// <summary>Replaces the current match (then finds the next one). False when there is none or it can't be edited.</summary>
     public bool ReplaceCurrent()
     {
+        if (Locked()) { _findStatus.Text = "Not allowed"; return false; }
         if (_match is not { } m || Doc == null) { FindNext(true); return false; }
         if (!Doc.IsEditable(m.Id)) { _findStatus.Text = "Can't be edited"; Message?.Invoke("This text can't be edited."); return false; }
         var content = Doc.Content(m.Id);
@@ -1912,6 +1954,7 @@ public sealed class PdfEditView : Grid
     /// <summary>Replaces every match in editable text as one undoable step; returns the count.</summary>
     public int ReplaceAll()
     {
+        if (Locked()) { _findStatus.Text = "Not allowed"; return 0; }
         var query = _findBox.Text;
         if (string.IsNullOrEmpty(query) || Doc == null) return 0;
         if (Enumerable.Range(0, Doc.PageCount).Any(p => !Doc.HasText(p)))

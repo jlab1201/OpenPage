@@ -6,6 +6,7 @@
   Produces, in dist\:
     OpenPage.exe                                  portable self-contained exe (no .NET needed)
     OpenPage-<version>-win-x64.zip                exe + README.txt + LICENSE.txt + THIRD-PARTY-NOTICES.txt
+                                                   + ACCEPTABLE_USE.md
                                                    + "OpenPage User Guide.docx"
     OpenPage-<version>-win-x64-framework-dependent.zip   (only with -FrameworkDependent) a small exe that needs
                                                    the .NET 8 Desktop Runtime installed
@@ -106,7 +107,7 @@ function New-Package($zipName, $exePath, $requirements) {
     New-Item -ItemType Directory -Force $dir | Out-Null
     Copy-Item $exePath (Join-Path $dir "OpenPage.exe")
     Copy-Item $guide $dir
-    Copy-Item (Join-Path $root "LICENSE.txt"), (Join-Path $root "THIRD-PARTY-NOTICES.txt") $dir
+    Copy-Item (Join-Path $root "LICENSE.txt"), (Join-Path $root "THIRD-PARTY-NOTICES.txt"), (Join-Path $root "ACCEPTABLE_USE.md") $dir
     New-Readme (Join-Path $dir "README.txt") $requirements
     $zip = Join-Path $dist $zipName
     if (Test-Path $zip) { Remove-Item -Force $zip }

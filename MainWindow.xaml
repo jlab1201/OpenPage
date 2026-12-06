@@ -359,7 +359,7 @@
                     </HeaderedContentControl>
                     <!-- Page Background: Watermark ▾ › Remove Watermark (MainWindow.Watermark.cs) -->
                     <HeaderedContentControl Header="Page Background" Style="{StaticResource RibbonGroup}">
-                        <Button Style="{StaticResource RibbonLarge}" Click="Watermark_Click" ToolTip="Watermark&#x0a;Remove the watermark (such as CONFIDENTIAL or DRAFT behind the text) from the document.">
+                        <Button Style="{StaticResource RibbonLarge}" Click="Watermark_Click" ToolTip="Watermark&#x0a;Remove the watermark (such as CONFIDENTIAL or DRAFT behind the text) from the document.&#x0a;Only remove watermarks from documents you own or have permission to modify.">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource GlyphLarge}" Text="&#xE75C;"/>
                                 <TextBlock Style="{StaticResource LargeLabel}" Text="Watermark ▾"/>
@@ -1154,6 +1154,9 @@
                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BB;" FontSize="10"/>
                 </Button>
                 <Button x:Name="SaveCopyButton" DockPanel.Dock="Right" Content="Save a Copy..." Padding="10,2" Margin="8,0" Click="SaveCopy_Click" Focusable="False"/>
+                <!-- a protected .docx: asks for the protection password, then allows editing (MainWindow.Password.cs) -->
+                <Button x:Name="ProtectionButton" DockPanel.Dock="Right" Content="Enter Password..." Padding="10,2" Margin="8,0" Click="ProtectionButton_Click" Visibility="Collapsed"
+                        ToolTip="Enter the protection password to edit this document. The file keeps its protection when you save."/>
                 <TextBlock x:Name="InfoIcon" Style="{StaticResource Glyph}" Text="&#xE7BA;" Foreground="{DynamicResource InfoBarWarnIcon}" Margin="0,0,10,0"/>
                 <TextBlock x:Name="InfoText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource InfoBarText}"/>
             </DockPanel>

@@ -27,25 +27,35 @@ public static class PdfReader
     /// <summary>Converts a PDF synchronously (FileFormats.Load, --convert). Throws PdfPasswordException / InvalidDataException.</summary>
     public static LoadedDocument Load(string path, string password = null) => Build(Analyze(path, password));
 
-    /// <summary>removeWatermarks: the watermarks found with high confidence (PdfEdit/PdfWatermarks.cs) are left out.</summary>
-    internal static PdfDocModel Analyze(string path, string password, Action<int, int> progress = null, bool removeWatermarks = true)
+    /// <summary>removeWatermarks: the watermarks found with high confidence (PdfEdit/PdfWatermarks.cs) are left out. Off by
+    /// default: watermarks are only left out when the user's setting asks for it (never for Load / --convert).</summary>
+    internal static PdfDocModel Analyze(string path, string password, Action<int, int> progress = null, bool removeWatermarks = false, string ownerPassword = null)
     {
         // read once: the PDF isn't kept open (Save As PDF may overwrite it); over PdfLimits.MaxFileBytes: PdfLimitException
         var bytes = PdfLimits.ReadFile(path);
-        return Analyze(bytes, password, progress, removeWatermarks);
+        return Analyze(bytes, password, progress, removeWatermarks, ownerPassword);
     }
 
     /// <summary>Analyses PDF bytes (MainWindow's Convert of Edit as PDF too), optionally without their watermarks.</summary>
     /// <remarks>Safety (PdfLimits.cs): the size / decompression limits are checked first (PdfLimitException, an IOException),
     /// and the parsing runs on a thread with a large stack, so deep nesting can't overflow the caller's stack.</remarks>
-    internal static PdfDocModel Analyze(byte[] bytes, string password, Action<int, int> progress, bool removeWatermarks)
+    /// Permissions: an encrypted PDF whose flags deny copying needs its owner password (ownerPassword, or password when it is
+    /// the owner password; else PdfPermissionException before any work); one whose flags deny changes keeps its watermarks.
+    internal static PdfDocModel Analyze(byte[] bytes, string password, Action<int, int> progress, bool removeWatermarks, string ownerPassword = null)
     {
         PdfLimits.Validate(bytes);
         return PdfLimits.RunWithLargeStack(() =>
         {
+            if (PdfEdit.PdfEditWriter.IsEncrypted(bytes, password))
+            {
+                Pdf.PdfAnalyzer.EnsureMayExtract(bytes, password, ownerPassword);
+                if (removeWatermarks && !PdfEdit.PdfEditWriter.GetPermissions(bytes, password).Modify
+                    && !PdfEdit.PdfEditWriter.VerifyOwnerPassword(bytes, ownerPassword) && !PdfEdit.PdfEditWriter.VerifyOwnerPassword(bytes, password))
+                    removeWatermarks = false; // removing content from a file that doesn't allow changes needs its owner password
+            }
             var left = new List<string>();
             var input = removeWatermarks ? WithoutWatermarks(bytes, password, left) : bytes;
-            var model = PdfAnalyzer.Analyze(input, password, progress);
+            var model = PdfAnalyzer.Analyze(input, password, progress, ownerPassword);
             model.WatermarksLeftOut = left;
             return model;
         });

@@ -16,7 +16,7 @@
 
   <!-- Version and file properties (Explorer › Properties › Details). Bump Version for a release. -->
   <PropertyGroup>
-    <Version>1.7.8</Version>
+    <Version>1.7.9</Version>
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
     <WcBuildDate>$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd'))</WcBuildDate>

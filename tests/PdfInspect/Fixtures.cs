@@ -38,12 +38,18 @@ internal static class Fixtures
         Save("pdf_xobject_annots.pdf", XObjectAnnots);
         Save("pdf_user_password.pdf", p => Simple(p, "Secret paragraph to edit.", Password, OwnerPassword, false));
         Save("pdf_owner_permissions.pdf", p => Simple(p, "Restricted but readable.", null, OwnerPassword, true));
+        Save("pdf_user_password_restricted.pdf", p => Simple(p, "Secret and restricted paragraph.", Password, OwnerPassword, true));
         Save("pdf_split_text.pdf", SplitText);
         Save("pdf_scanned.pdf", Scanned);
         Save("pdf_form_bookmarks.pdf", FormBookmarks);
         Save("docx_encrypted_agile.docx", p => File.WriteAllBytes(p, Enc.CompoundFile(Enc.EncryptAgile(Docx(false), Password, "SHA512", 256), 9)));
         Save("docx_encrypted_standard.docx", p => File.WriteAllBytes(p, Enc.CompoundFile(Enc.EncryptStandard(Docx(false), Password), 12)));
         Save("docx_protected.docx", p => File.WriteAllBytes(p, Docx(true)));
+        Save("docx_protected_pw.docx", p => File.WriteAllBytes(p, DocxSettings(ProtectionXml("documentProtection", "w:edit=\"readOnly\" w:enforcement=\"1\"", transitional: true, sha: "SHA512", spin: 100000))));
+        Save("docx_writeprotect_pw.docx", p => File.WriteAllBytes(p, DocxSettings(ProtectionXml("writeProtection", "", transitional: false, sha: "SHA256", spin: 50000))));
+        Save("docx_protected_unknown.docx", p => File.WriteAllBytes(p, DocxSettings(
+            "<w:documentProtection w:edit=\"forms\" w:enforcement=\"1\" w:cryptProviderType=\"rsaFull\" w:cryptAlgorithmClass=\"hash\" w:cryptAlgorithmType=\"typeAny\" " +
+            "w:cryptAlgorithmSid=\"1\" w:cryptSpinCount=\"1000\" w:hash=\"AAAAAAAAAAAAAAAAAAAAAA==\" w:salt=\"AAAAAAAAAAAAAAAAAAAAAA==\"/>")));
         Save("docx_bomb.docx", p => File.WriteAllBytes(p, DocxBomb()));
         Save("docx_deep_tables.docx", p => File.WriteAllBytes(p, DocxDeepTables(100)));
         Save("docx_deep_xml.docx", p => File.WriteAllBytes(p, DocxDeepXml(3000)));
@@ -490,6 +496,41 @@ internal static class Fixtures
                 : new W.Settings();
             settings.Settings.Save();
             main.Document.Save();
+        }
+        return ms.ToArray();
+    }
+
+    // ---- password-protected editing restrictions (hash: OpenPage Document\OfficeCrypto\DocxProtection.cs, linked) ----
+
+    /// <summary>A protection element whose hash is made for Password, in the transitional (cryptAlgorithmSid / hash / salt /
+    /// cryptSpinCount) or strict (algorithmName / hashValue / saltValue / spinCount) attribute form.</summary>
+    static string ProtectionXml(string element, string attrs, bool transitional, string sha, int spin)
+    {
+        var salt = Enumerable.Range(0, 16).Select(i => (byte)(i * 17 + 3)).ToArray(); // fixed: reproducible fixtures
+        var alg = sha switch { "SHA256" => System.Security.Cryptography.HashAlgorithmName.SHA256, _ => System.Security.Cryptography.HashAlgorithmName.SHA512 };
+        var (hash, saltText) = OpenPage.Document.OfficeCrypto.DocxProtection.ComputeHash(Password, salt, spin, alg);
+        var sid = sha == "SHA256" ? "12" : "14";
+        var hashAttrs = transitional
+            ? $"w:cryptProviderType=\"rsaAES\" w:cryptAlgorithmClass=\"hash\" w:cryptAlgorithmType=\"typeAny\" w:cryptAlgorithmSid=\"{sid}\" w:cryptSpinCount=\"{spin}\" w:hash=\"{hash}\" w:salt=\"{saltText}\""
+            : $"w:algorithmName=\"{(sha == "SHA256" ? "SHA-256" : "SHA-512")}\" w:hashValue=\"{hash}\" w:saltValue=\"{saltText}\" w:spinCount=\"{spin}\"";
+        return $"<w:{element} {attrs} {hashAttrs}/>";
+    }
+
+    /// <summary>The fixture .docx (6 paragraphs) with the given elements as its settings.xml content.</summary>
+    static byte[] DocxSettings(string settingsInnerXml)
+    {
+        using var ms = new MemoryStream();
+        var plain = Docx(true);
+        ms.Write(plain, 0, plain.Length);
+        ms.Position = 0;
+        using (var pkg = WordprocessingDocument.Open(ms, true))
+        {
+            var part = pkg.MainDocumentPart.DocumentSettingsPart;
+            using var s = part.GetStream(FileMode.Create, FileAccess.Write);
+            var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+                      "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" + settingsInnerXml + "</w:settings>";
+            var bytes = new UTF8Encoding(false).GetBytes(xml);
+            s.Write(bytes, 0, bytes.Length);
         }
         return ms.ToArray();
     }

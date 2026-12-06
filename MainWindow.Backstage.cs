@@ -440,6 +440,15 @@ public partial class MainWindow
         left.Children.Add(BackstageView.BigCommand("", "Check for Issues", "Inspect Document",
             "Before sharing this file, be aware that it contains:", () => ShowBackstagePage("Info"), InspectList()));
         left.Children.Add(BackstageView.Rule(10, 14));
+        if (IsEditLocked && _protection.CanVerify) // a protected .docx: editing needs its password (MainWindow.Password.cs)
+        {
+            left.Children.Add(BackstageView.BigCommand("", _protection.NeedsPassword ? "Enter Password" : "Edit Document", "Protected document",
+                _protection.NeedsPassword
+                    ? "This document opens read-only. Enter the protection password to edit it; the file keeps its protection when you save."
+                    : "This document opens read-only (its protection has no password). Choose Edit Document to edit it; the file keeps its protection when you save.",
+                () => { if (UnlockProtection()) ShowBackstagePage("Info"); }));
+            left.Children.Add(BackstageView.Rule(10, 14));
+        }
         if (IsPasswordProtected) // MainWindow.Password.cs
         {
             left.Children.Add(BackstageView.BigCommand("", "Remove Password", "Protected with a password", ProtectionDescription(), StartRemovePassword));
@@ -494,7 +503,7 @@ public partial class MainWindow
         void Item(string text, int count, Action removeAll)
         {
             var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-            if (count > 0 && removeAll != null)
+            if (count > 0 && removeAll != null && !IsEditLocked) // a locked protected .docx: nothing is removed (MainWindow.Password.cs)
             {
                 var b = BackstageView.Link("Remove All", () => { removeAll(); ShowBackstagePage("Info"); });
                 b.Margin = new Thickness(12, 0, 0, 0);
@@ -508,6 +517,8 @@ public partial class MainWindow
         Item(revisions == 0 ? "No tracked changes" : $"Tracked changes ({revisions}): Remove All accepts them", revisions, () => ResolveAll(true));
         Item(props == 0 ? "No document properties" : $"Document properties and author's name ({props})", props, ClearDocumentProperties);
         Item(headers > 1 ? $"{headers} sections" : "1 section", 0, null);
+        if (IsEditLocked)
+            panel.Children.Add(new TextBlock { Text = "This document is protected: Remove All is available after you enter the password.", FontSize = 12, Foreground = BackstageView.SubText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
         return panel;
     }
 
@@ -670,17 +681,22 @@ public partial class MainWindow
         {
             // a .docx opened with its password is always saved without it (OpenPage writes no encrypted files)
             var always = _pdfEdit == null && _openedWithPassword;
+            // editing restrictions of a .docx are only removed when ticked, and only with their password (MainWindow.Password.cs)
+            var restrictions = _pdfEdit == null && _editRestricted;
+            const string ownership = " Only remove protection from documents you own or have permission to modify.";
             _saveAsRemovePassword = new CheckBox
             {
                 Content = "Remove password",
-                IsChecked = removing || always,
-                IsEnabled = !always,
+                IsChecked = removing || always && !restrictions,
+                IsEnabled = !always || restrictions,
                 Margin = new Thickness(0, 10, 0, 0),
                 FontSize = 13,
-                ToolTip = always ? "OpenPage saves documents without a password, so the saved document opens without one."
+                ToolTip = (always && restrictions ? "OpenPage saves documents without an open password. Ticked: the editing restrictions are removed too; you'll be asked for the protection password."
+                    : always ? "OpenPage saves documents without a password, so the saved document opens without one."
                     : _pdfEdit?.Session.IsPermissionsOnly == true ? "Saves the PDF without its permissions restrictions; you'll be asked for the owner password."
-                    : _pdfEdit != null ? "Saves the PDF so that it opens without a password. The original keeps its password unless you save over it."
-                    : "Saves the document without its editing restrictions.",
+                    : _pdfEdit != null ? "Saves the PDF so that it opens without a password; whenever the PDF has restrictions, you'll be asked for the owner password. The original keeps its password unless you save over it."
+                    : _protection.NeedsPassword ? "Saves the document without its editing restrictions; you'll be asked for the protection password."
+                    : "Saves the document without its editing restrictions.") + ownership,
             };
             _saveAsRemovePassword.SetResourceReference(ForegroundProperty, "TextBrush");
             System.Windows.Automation.AutomationProperties.SetName(_saveAsRemovePassword, "Remove password");
@@ -1081,6 +1097,9 @@ public partial class MainWindow
         "NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN " +
         "AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n";
 
+    /// <summary>The Acceptable Use policy (About page link).</summary>
+    public const string AcceptableUseUrl = "https://github.com/jlab1201/OpenPage/blob/main/ACCEPTABLE_USE.md";
+
     private UIElement BuildAboutPage()
     {
         var page = BackstageView.Page("About");
@@ -1132,11 +1151,20 @@ public partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Left,
             Child = new TextBlock
             {
-                Text = "OpenPage is an independent project. It is not affiliated with, endorsed by or sponsored by Microsoft, and it contains no " +
-                       "Microsoft Office code. Microsoft Word is a trademark of Microsoft Corporation.",
+                Text = "OpenPage is an independent project. It is not affiliated with, endorsed by or sponsored by any other software " +
+                       "maker, and it contains no code from other office suites. All trademarks belong to their respective owners.",
                 TextWrapping = TextWrapping.Wrap, FontSize = 12.5,
             },
         });
+        // the Acceptable Use policy (ACCEPTABLE_USE.md, also shipped in the zip and the installer); opened through SafeLinks (OpenLink)
+        var policy = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 14), Tag = "acceptable-use" };
+        policy.Children.Add(new TextBlock
+        {
+            Text = "Use OpenPage only on documents you own or have permission to change. OpenPage never cracks or bypasses passwords.",
+            TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 4),
+        });
+        policy.Children.Add(BackstageView.Link("Acceptable Use policy", () => OpenLink(new Uri(AcceptableUseUrl)))); // MainWindow.Editing.cs: SafeLinks check
+        page.Children.Add(policy);
         page.Children.Add(BackstageView.Header("Third-party notices", 4));
         page.Children.Add(new TextBox
         {

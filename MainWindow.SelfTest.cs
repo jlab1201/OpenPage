@@ -49,9 +49,11 @@ public partial class MainWindow
         // Developer shortcut: OPENPAGE_SELFTEST_ONLY=shapes (or pdf: opening PDFs; pdfedit: Edit as PDF; objects: move handles,
         // PDF pictures / shapes / signatures; watermark: the Watermark Remover; password: saving without a password) runs just one area's steps.
         var only = Environment.GetEnvironmentVariable("OPENPAGE_SELFTEST_ONLY");
-        if (only is "shapes" or "pdf" or "pdfedit" or "objects" or "watermark" or "password" or "merge" or "printpreview" or "readmode" or "wmnav" or "atomicsave" or "backstagelook" or "inputlimits" or "fonturi" or "signature" or "pwsave" or "pdflimits" or "reviewfix")
+        if (only is "shapes" or "pdf" or "pdfedit" or "objects" or "watermark" or "password" or "merge" or "printpreview" or "readmode" or "wmnav" or "atomicsave" or "backstagelook" or "inputlimits" or "fonturi" or "signature" or "pwsave" or "pdfperm" or "docxprotect" or "pdflimits" or "reviewfix")
         {
             if (only == "pwsave") SelfTestPwSave(Step, folder); else
+            if (only == "pdfperm") SelfTestPdfPerm(Step, folder); else
+            if (only == "docxprotect") SelfTestDocxProtect(Step, folder); else
             if (only == "shapes") SelfTestShapes(Step, folder);
             else if (only == "objects") SelfTestObjects(Step, folder);
             else if (only == "watermark") SelfTestWatermark(Step, folder);
@@ -501,6 +503,8 @@ public partial class MainWindow
     partial void SelfTestWatermark(Action<string, Func<bool>> step, string folder);     // MainWindow.WatermarkTest.cs
     partial void SelfTestPassword(Action<string, Func<bool>> step, string folder);      // MainWindow.PasswordTest.cs
     partial void SelfTestPwSave(Action<string, Func<bool>> step, string folder);        // MainWindow.PwSaveTest.cs (group pwsave only)
+    partial void SelfTestPdfPerm(Action<string, Func<bool>> step, string folder);       // MainWindow.PdfPermTest.cs (group pdfperm only)
+    partial void SelfTestDocxProtect(Action<string, Func<bool>> step, string folder);   // MainWindow.DocxProtectTest.cs (group docxprotect only)
     partial void SelfTestReadMode(Action<string, Func<bool>> step, string folder);      // MainWindow.ReadMode.cs (group readmode)
     partial void SelfTestWmNav(Action<string, Func<bool>> step, string folder);         // MainWindow.WmNavTest.cs (group wmnav)
     partial void SelfTestBackstageLook(Action<string, Func<bool>> step, string folder); // MainWindow.BackstageLookTest.cs (group backstagelook)

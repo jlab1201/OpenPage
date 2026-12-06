@@ -120,8 +120,9 @@ public class AppSettings
     public string PdfOpenMode { get; set; } = "ask";
 
     /// <summary>Converting a PDF leaves out the watermarks found with high confidence (the open dialog's "Leave out
-    /// watermarks"; Document/PdfEdit/PdfWatermarks.cs).</summary>
-    public bool PdfConvertRemoveWatermarks { get; set; } = true;
+    /// watermarks"; Document/PdfEdit/PdfWatermarks.cs). Off by default: the user opts in for documents they own or may
+    /// modify (a saved choice is kept).</summary>
+    public bool PdfConvertRemoveWatermarks { get; set; } = false;
 
     /// <summary>Before 1.4: the conversion notice's "Don't show this message again". Kept so old settings files load; not used
     /// (the choice dialog asks again, since it offers Edit as PDF).</summary>

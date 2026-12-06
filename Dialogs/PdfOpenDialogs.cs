@@ -26,7 +26,7 @@ public class PdfOpenChoiceDialog : Window
     private readonly CheckBox _watermarks = new()
     {
         Content = new AccessText { Text = "_Leave out watermarks", TextWrapping = TextWrapping.Wrap },
-        IsChecked = true,
+        IsChecked = false, // off by default (AppSettings.PdfConvertRemoveWatermarks): watermarks are never left out unless asked
         VerticalAlignment = VerticalAlignment.Center,
     };
 
@@ -90,8 +90,18 @@ public class PdfOpenChoiceDialog : Window
         var wmRow = HelpRow(_watermarks, "Leave out watermarks",
             "Leave out watermarks that OpenPage detects (such as CONFIDENTIAL, DRAFT or a faint logo on every page). " +
             "Only the items that are clearly watermarks are left out. Edit as PDF has PDF › Remove Watermark to choose them yourself.");
-        wmRow.Margin = new Thickness(26, 0, 0, 4);
+        wmRow.Margin = new Thickness(26, 0, 0, 0);
         root.Children.Add(wmRow);
+        var wmNotice = new TextBlock
+        {
+            Text = "Only remove watermarks from documents you own or have permission to modify.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 11.5,
+            Opacity = 0.8,
+            Margin = new Thickness(26, 2, 0, 4),
+        };
+        wmNotice.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        root.Children.Add(wmNotice);
         void Sync() => _watermarks.IsEnabled = _convert.IsChecked == true;
         _edit.Checked += (_, _) => Sync();
         _convert.Checked += (_, _) => Sync();

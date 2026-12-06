@@ -86,6 +86,7 @@ Name: "desktopicon"; Description: "Desktop shortcut"; Flags: unchecked
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "OpenPage.exe"; Flags: ignoreversion
 Source: "..\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\ACCEPTABLE_USE.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [UninstallDelete]
 Type: files; Name: "{app}\OpenPage.installed"

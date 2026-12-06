@@ -93,11 +93,15 @@ public partial class MainWindow
             MessageBox.Show(this, "This PDF is password-protected. Save the version without watermarks without the password too?",
                 "Remove Watermark", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
         strip &= _pdfEdit.Session.IsEncrypted;
-        string ownerPassword = null;
-        if (strip && _pdfEdit.Session.IsPermissionsOnly && !AskVerifiedOwnerPassword(out ownerPassword)) return false; // MainWindow.Password.cs
+        string ownerPassword = _pdfEdit.Session.OwnerPassword; // verified earlier in this session, else null
+        // Like Remove Password: saving a restricted PDF without its protection needs its owner password (permissions-only, or
+        // opened with only the open password); it's asked and checked, Cancel removes nothing.
+        if (strip && !_pdfEdit.Session.HasOwnerRights
+            && (_pdfEdit.Session.IsPermissionsOnly || WaitWithFrame(Task.Run(() => PdfLimits.RunWithLargeStack(() => PdfEditWriter.HasRestrictions(bytes, password))), "Checking the PDF's permissions..."))
+            && !AskVerifiedOwnerPassword(out ownerPassword)) return false; // MainWindow.Password.cs
         // Like Save: a copy that keeps the password must keep a restricted file's permissions too, which needs its owner password
         // (asked and checked; Cancel removes nothing). PdfWatermarks.Remove then writes AES-256 with the same permission flags.
-        if (!strip && _pdfEdit.Session.IsEncrypted && !_pdfEdit.Session.HasOwnerAccess
+        if (!strip && _pdfEdit.Session.IsEncrypted && !_pdfEdit.Session.HasOwnerRights
             && WaitWithFrame(Task.Run(() => PdfLimits.RunWithLargeStack(() => PdfEditWriter.RequiresOwnerPasswordToSave(bytes, password))), "Checking the PDF's permissions...")
             && !AskVerifiedOwnerPassword(out ownerPassword, forSave: true)) return false;
         try
@@ -239,8 +243,20 @@ public partial class MainWindow
     private void Watermark_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        var remove = new MenuItem { Header = "_Remove Watermark", ToolTip = "Remove the watermark (text or picture behind the text) from every header." };
-        remove.Click += (_, _) => RemoveDocxWatermarks();
+        var remove = new MenuItem
+        {
+            Header = "_Remove Watermark",
+            ToolTip = "Remove the watermark (text or picture behind the text) from every header.\n" +
+                      "Only remove watermarks from documents you own or have permission to modify.",
+            IsEnabled = !IsEditLocked, // a protected document: not until its password is entered (MainWindow.Password.cs)
+        };
+        remove.Click += (_, _) =>
+        {
+            if (MessageBox.Show(this, "Only remove watermarks from documents you own or have permission to modify.\n\n" +
+                                      "Remove the watermark from every header of this document?",
+                    "Remove Watermark", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+                RemoveDocxWatermarks();
+        };
         menu.Items.Add(remove);
         menu.IsOpen = true;
     }
@@ -249,6 +265,7 @@ public partial class MainWindow
     public int RemoveDocxWatermarks()
     {
         if (IsPdfEditMode) { RemovePdfWatermarksInteractive(); return 0; }
+        if (RefuseWhileLocked()) return 0; // a protected .docx (MainWindow.Password.cs)
         var contents = _sections.Ordered(Editor.Document).SelectMany(s => s.HeadersFooters.Values).Where(c => c?.Document != null).Distinct().ToList();
         int removed = 0;
         foreach (var c in contents)

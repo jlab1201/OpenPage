@@ -105,12 +105,15 @@ public partial class MainWindow
             }
             finally { _dirty = false; _changedSinceAutosave = false; if (ownRecovery) { _recovery.Dispose(); _recovery = null; } }
         });
-        step("pwsave: permissions-only PDF converted to a document (no prompt) - no recovery copy either", () =>
+        step("pwsave: permissions-only PDF converted to a document (copy denied: with its owner password) - no recovery copy either", () =>
         {
             TestPdfOpenMode = PdfOpenMode.Convert;
             var work = F("pwsave_conv_perm.pdf");
             File.Copy(F("pw_permissions.pdf"), work, true);
+            TestOwnerPasswords.Clear();
+            TestOwnerPasswords.Enqueue(PasswordTestFiles.OwnerPassword); // its copy permission is denied (pdfperm group)
             OpenFile(work);
+            TestOwnerPasswords.Clear();
             return !IsPdfEditMode && _encryptedSource && RecoveryRefused("permissions");
         });
         step("pwsave: an unencrypted PDF converted to a document is not flagged", () =>

@@ -88,22 +88,46 @@ public partial class MainWindow
         return mode == PdfOpenMode.Edit ? OpenPdfForEditing(path) : OpenPdfConverted(path);
     }
 
-    /// <summary>Converts and opens a PDF as an editable document.</summary>
-    private bool OpenPdfConverted(string path)
+    /// <summary>Converts and opens a PDF as an editable document. A PDF whose permissions don't allow copying its content
+    /// needs its verified owner password; without it the PDF is opened with Edit as PDF instead (viewing is allowed; changes
+    /// follow its permissions), unless allowViewFallback is false (Edit as PDF itself sent it here: no page renderer).</summary>
+    private bool OpenPdfConverted(string path, bool allowViewFallback = true)
     {
-        string password = null;
+        string password = null, ownerPassword = null;
         PdfDocModel model;
         for (int attempt = 0; ; attempt++)
         {
             try
             {
-                model = AnalyzePdfInBackground(path, password);
+                model = AnalyzePdfInBackground(path, password, ownerPassword);
                 break;
             }
             catch (PdfPasswordException ex)
             {
                 password = AskPdfPassword(Path.GetFileName(path), ex.WrongPassword, attempt);
                 if (password == null) return false;
+            }
+            catch (PdfPermissionException)
+            {
+                var name = Path.GetFileName(path);
+                var bytes = PdfLimits.ReadFile(path);
+                if (AskVerifiedOwnerPassword(name, string.Format(PdfPermissionTexts.ConvertPrompt, name), "Convert",
+                        typed => Task.Run(() => PdfLimits.RunWithLargeStack(() => OpenPage.Document.PdfEdit.PdfEditWriter.VerifyOwnerPassword(bytes, typed))),
+                        out var owner))
+                {
+                    ownerPassword = owner;
+                    continue;
+                }
+                MessageStatus.Text = "";
+                if (!allowViewFallback)
+                {
+                    Alert(PdfPermissionTexts.NotConverted, MessageBoxImage.Information);
+                    return false;
+                }
+                // friendliest honest behaviour: the PDF can still be viewed, so it opens as a PDF (without conversion)
+                if (!OpenPdfForEditing(path, password, convertFallback: false)) return false;
+                Flash(PdfPermissionTexts.OpenedAsPdf);
+                return true;
             }
         }
         Mouse.OverrideCursor = Cursors.Wait;
@@ -138,7 +162,7 @@ public partial class MainWindow
     }
 
     /// <summary>Runs the PDF analysis on a worker thread; the window keeps painting (nested frame) but ignores input.</summary>
-    private PdfDocModel AnalyzePdfInBackground(string path, string password)
+    private PdfDocModel AnalyzePdfInBackground(string path, string password, string ownerPassword = null)
     {
         var name = Path.GetFileName(path);
         Mouse.OverrideCursor = Cursors.Wait;
@@ -153,7 +177,7 @@ public partial class MainWindow
             {
                 if (i == 1 || i == n || i % 5 == 0)
                     Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (_pdfConverting) MessageStatus.Text = $"Converting {name}: page {i} of {n}..."; });
-            }, removeWatermarks));
+            }, removeWatermarks, ownerPassword));
             if (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -192,6 +216,9 @@ public partial class MainWindow
     /// <summary>The message bar of a converted PDF or of Edit as PDF (UpdateInfoBar), or null when the document isn't one.</summary>
     private string PdfInfoText()
     {
+        UpdatePdfOwnerButton(); // MainWindow.PdfEdit.cs: "Enter owner password to edit" for a view-only PDF
+        if (_pdfEdit != null && !_pdfEdit.Session.CanModify)
+            return PdfPermissionTexts.ViewOnlyInfo;
         if (_pdfEdit != null)
             return "Editing as PDF: the pages stay as they are. Click text to edit it, drag it to move it; Save (Ctrl+S) updates the PDF. " +
                    "PDF › Convert to editable document converts it instead.";

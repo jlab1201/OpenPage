@@ -6,7 +6,7 @@
   tests\run-group.ps1 all     [-Retry]          full run = tests\run-tests.ps1 (build, self-test, schema, round-trip, PDF checks)
   tests\run-group.ps1 -List                     group names
 
-  Groups (OPENPAGE_SELFTEST_ONLY): shapes, pdf, pdfedit, objects, watermark, password, merge, printpreview, readmode, wmnav, atomicsave, backstagelook, inputlimits, fonturi, signature, pwsave, reviewfix  (see docs\CODEMAP.md)
+  Groups (OPENPAGE_SELFTEST_ONLY): shapes, pdf, pdfedit, objects, watermark, password, merge, printpreview, readmode, wmnav, atomicsave, backstagelook, inputlimits, fonturi, signature, pwsave, pdfperm, docxprotect, reviewfix  (see docs\CODEMAP.md)
   A group runs "OpenPage.exe --selftest tests\out_<group>" only: no schema / round-trip / PDF-export checks, own output folder
   (safe next to a running full run). It builds first only when a source file is newer than bin\Debug\...\OpenPage.exe, holding
   the build lock (file $env:OPENPAGE_BUILD_LOCK, default %TEMP%\openpage-build.lock; created CreateNew, waits while younger than
@@ -24,7 +24,7 @@ param(
 $ErrorActionPreference = "Stop"
 $tests = $PSScriptRoot
 $root = Split-Path $tests -Parent
-$groups = @("shapes", "pdf", "pdfedit", "objects", "watermark", "password", "merge", "printpreview", "readmode", "wmnav", "atomicsave", "backstagelook", "inputlimits", "fonturi", "signature", "pwsave", "pdflimits", "reviewfix")
+$groups = @("shapes", "pdf", "pdfedit", "objects", "watermark", "password", "merge", "printpreview", "readmode", "wmnav", "atomicsave", "backstagelook", "inputlimits", "fonturi", "signature", "pwsave", "pdfperm", "docxprotect", "pdflimits", "reviewfix")
 if ($List) { "groups: $($groups -join ', '), all"; exit 0 }
 if ($Group -ne "all" -and $groups -notcontains $Group) { "unknown group '$Group'. groups: $($groups -join ', '), all"; exit 2 }
 $flaky = 'table margins: 90% and 150% zoom|CLIPBRD_E_CANT_OPEN'

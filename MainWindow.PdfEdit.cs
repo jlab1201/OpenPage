@@ -47,6 +47,8 @@ public partial class MainWindow
         PdfView.PageStatusChanged += UpdatePageStatus;
         PdfView.ZoomRequested += d => SetZoom(_zoom + d * 0.1);
         PdfView.Message += Flash;
+        PdfView.PdfPermissionLockedText = PdfPermissionTexts.Locked;
+        PdfView.PdfCopyLockedText = PdfPermissionTexts.CopyLocked;
         PdfView.AddTextDone += () => PdfAddTextButton.IsChecked = false;
         PdfView.CommandBindings.Add(new CommandBinding(ApplicationCommands.Undo, (_, _) => PdfUndo(), (_, e) => e.CanExecute = PdfView.IsEditing || _pdfEdit?.CanUndo == true));
         PdfView.CommandBindings.Add(new CommandBinding(ApplicationCommands.Redo, (_, _) => PdfRedo(), (_, e) => e.CanExecute = PdfView.IsEditing || _pdfEdit?.CanRedo == true));
@@ -58,11 +60,12 @@ public partial class MainWindow
     }
 
     /// <summary>Opens a PDF as a PDF (the Edit choice). False when cancelled; throws for unreadable files (OpenFile reports).</summary>
-    private bool OpenPdfForEditing(string path)
+    /// <param name="password">The open password when already known (the conversion's fallback), else asked when needed.</param>
+    /// <param name="convertFallback">No page renderer on this PC: convert instead (false when the conversion sent it here).</param>
+    private bool OpenPdfForEditing(string path, string password = null, bool convertFallback = true)
     {
         var bytes = PdfLimits.ReadFile(path); // refuses huge files; the file isn't kept open: Save replaces it
         if (bytes.Length == 0) throw new InvalidDataException("The file is empty.");
-        string password = null;
         PdfEditSession session;
         for (int attempt = 0; ; attempt++)
         {
@@ -79,13 +82,20 @@ public partial class MainWindow
             catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or TypeLoadException or DllNotFoundException or EntryPointNotFoundException)
             {
                 // no Windows PDF renderer on this PC: open it the other way
+                if (!convertFallback)
+                {
+                    Alert(PdfPermissionTexts.NoRendererNotConverted, MessageBoxImage.Information);
+                    return false;
+                }
                 Flash("This PC can't show PDF pages; the PDF was converted to a document instead.");
-                return OpenPdfConverted(path);
+                return OpenPdfConverted(path, allowViewFallback: false);
             }
         }
         EnterPdfMode(session);
         RememberRecent(path);
-        Flash($"Opened {Path.GetFileName(path)} ({session.PageCount} page{(session.PageCount == 1 ? "" : "s")}) - click text to edit it");
+        Flash(session.CanModify
+            ? $"Opened {Path.GetFileName(path)} ({session.PageCount} page{(session.PageCount == 1 ? "" : "s")}) - click text to edit it"
+            : $"Opened {Path.GetFileName(path)} ({session.PageCount} page{(session.PageCount == 1 ? "" : "s")}) for viewing - its permissions don't allow changes");
         return true;
     }
 
@@ -99,6 +109,8 @@ public partial class MainWindow
         doc.StateChanged += OnPdfStateChanged;
         ApplyPdfModeUi(true);
         PdfView.SetDocument(doc);
+        PdfView.EditLocked = !session.CanModify; // permissions deny changes: view-only until the owner password is given
+        PdfView.CopyLocked = !session.CanExtract; // permissions deny copying: no Copy / Cut / drag out of the text editor
         PdfView.Zoom = _zoom;
         PdfEditTextButton.IsChecked = true;
         PdfView.EditTextMode = true;
@@ -120,6 +132,9 @@ public partial class MainWindow
         PdfView.EndEdit(commit: false);
         PdfView.HideFind();
         PdfView.SetDocument(null);
+        PdfView.EditLocked = false;
+        PdfView.CopyLocked = false;
+        UpdatePdfOwnerButton();
         doc.StateChanged -= OnPdfStateChanged;
         doc.Session.Dispose();
         ApplyPdfModeUi(false);
@@ -211,6 +226,64 @@ public partial class MainWindow
 
     private void WaitWithFrame(Task task, string message) => WaitWithFrame(task.ContinueWith(t => { t.GetAwaiter().GetResult(); return true; }, TaskScheduler.Default), message);
 
+    #region PDF permissions (owner password)
+
+    /// <summary>Asks for the open PDF's owner password (verified on the session's worker; a wrong one asks again) and records
+    /// it in the session (GrantOwnerAccessAsync), which also unlocks editing. False: cancelled. promptFormat: {0} = file name.</summary>
+    private bool AskOwnerPasswordFor(string promptFormat, string button)
+    {
+        if (_pdfEdit == null) return false;
+        var session = _pdfEdit.Session;
+        var name = Path.GetFileName(_path ?? "PDF");
+        if (!AskVerifiedOwnerPassword(name, string.Format(promptFormat, name), button, session.GrantOwnerAccessAsync, out _)) return false; // MainWindow.Password.cs
+        ApplyPdfPermissionLock();
+        return true;
+    }
+
+    /// <summary>View-only when the PDF's permissions deny changes and no owner password is known; the message bar follows.</summary>
+    private void ApplyPdfPermissionLock()
+    {
+        if (_pdfEdit == null) return;
+        var locked = !_pdfEdit.Session.CanModify;
+        if (locked) PdfView.EndEdit(commit: false);
+        PdfView.EditLocked = locked;
+        PdfView.CopyLocked = !_pdfEdit.Session.CanExtract;
+        UpdateInfoBar();
+        UpdatePdfRibbon();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>Message bar action "Enter owner password to edit": verified owner password → editing enabled.</summary>
+    public bool UnlockPdfEditing()
+    {
+        if (_pdfEdit == null || _pdfEdit.Session.CanModify) return _pdfEdit != null;
+        if (!AskOwnerPasswordFor(PdfPermissionTexts.EditPrompt, "Edit")) return false;
+        Flash(PdfPermissionTexts.Unlocked);
+        return true;
+    }
+
+    private Button _pdfOwnerButton;
+
+    /// <summary>Shows the message bar's "Enter owner password to edit" while the PDF is view-only (created on first use).</summary>
+    private void UpdatePdfOwnerButton()
+    {
+        var show = _pdfEdit != null && !_pdfEdit.Session.CanModify;
+        if (_pdfOwnerButton == null)
+        {
+            if (!show || InfoBar.Child is not DockPanel panel) return;
+            _pdfOwnerButton = new Button { Content = PdfPermissionTexts.UnlockButton, Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 8, 0), Focusable = false };
+            DockPanel.SetDock(_pdfOwnerButton, Dock.Right);
+            _pdfOwnerButton.Click += (_, _) => UnlockPdfEditing();
+            panel.Children.Insert(Math.Max(0, panel.Children.IndexOf(SaveCopyButton)) + 1, _pdfOwnerButton);
+        }
+        _pdfOwnerButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Self-test: the message bar offers "Enter owner password to edit".</summary>
+    public bool PdfOwnerButtonShown => _pdfOwnerButton?.Visibility == Visibility.Visible && InfoBar.Visibility == Visibility.Visible;
+
+    #endregion
+
     #region Save, Save As, convert, print
 
     /// <summary>The edited PDF's bytes (the original when nothing changed) and a warning about what wasn't kept.</summary>
@@ -237,11 +310,16 @@ public partial class MainWindow
         if (!copy && _path != null && !string.Equals(Path.GetFullPath(path), Path.GetFullPath(_path), StringComparison.OrdinalIgnoreCase)) copy = true;
         if (copy && _path != null && string.Equals(Path.GetFullPath(path), Path.GetFullPath(_path), StringComparison.OrdinalIgnoreCase)) copy = false;
         removePassword &= _pdfEdit.Session.IsEncrypted;
-        string ownerPassword = null;
-        if (removePassword && _pdfEdit.Session.IsPermissionsOnly && !AskVerifiedOwnerPassword(out ownerPassword)) return false; // MainWindow.Password.cs
+        var session = _pdfEdit.Session;
+        string ownerPassword = session.OwnerPassword; // verified earlier in this session (Enter owner password), else null
+        // Removing the protection of a restricted PDF needs its owner password: a permissions-only file, and also one with an
+        // open password AND restrictions opened with only the open password (the user password doesn't lift restrictions).
+        if (removePassword && !session.HasOwnerRights
+            && (session.IsPermissionsOnly || WaitWithFrame(session.Invoke(() => PdfEditWriter.HasRestrictions(session.Bytes, session.Password)), "Checking the PDF's permissions..."))
+            && !AskVerifiedOwnerPassword(out ownerPassword)) return false; // MainWindow.Password.cs
         // A normal save of a restricted PDF (permissions-only, or opened without its owner password) would drop the restrictions:
         // it needs the owner password to keep them, else nothing is saved.
-        if (!removePassword && _pdfEdit.Session.IsEncrypted && !_pdfEdit.Session.HasOwnerAccess && EditsPending()
+        if (!removePassword && _pdfEdit.Session.IsEncrypted && !_pdfEdit.Session.HasOwnerRights && EditsPending()
             && WaitWithFrame(_pdfEdit.Session.Invoke(() => PdfEditWriter.RequiresOwnerPasswordToSave(_pdfEdit.Session.Bytes, _pdfEdit.Session.Password)), "Checking the PDF's permissions...")
             && !AskVerifiedOwnerPassword(out ownerPassword, forSave: true)) return false;
         byte[] bytes;
@@ -325,9 +403,16 @@ public partial class MainWindow
     public bool ConvertPdfModeToWord(string saveTo = null)
     {
         if (_pdfEdit == null) return false;
+        // Converting copies the content out: a PDF whose permissions deny copying needs its verified owner password first
+        if (!_pdfEdit.Session.CanExtract && !AskOwnerPasswordFor(PdfPermissionTexts.ConvertPrompt, "Convert"))
+        {
+            Flash(PdfPermissionTexts.NotConverted);
+            return false;
+        }
         try
         {
-            var (bytes, _) = BuildEditedPdf();
+            var ownerPassword = _pdfEdit.Session.OwnerPassword;
+            var (bytes, _) = BuildEditedPdf(ownerPassword: ownerPassword);
             var password = _pdfEdit.Session.Password;
             var source = _path;
             var name = Path.GetFileName(source ?? "PDF");
@@ -336,7 +421,7 @@ public partial class MainWindow
             {
                 if (i == 1 || i == n || i % 5 == 0)
                     Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (_pdfBusy) MessageStatus.Text = $"Converting {name}: page {i} of {n}..."; });
-            }, removeWatermarks)), $"Converting {name}...");
+            }, removeWatermarks, ownerPassword)), $"Converting {name}...");
             Mouse.OverrideCursor = Cursors.Wait;
             var loaded = PdfReader.Build(model);
             _nextEncryptedSource = _pdfEdit.Session.IsEncrypted; // decrypted content: no recovery copies (MainWindow.Session.cs)
@@ -365,7 +450,11 @@ public partial class MainWindow
     /// <summary>Print / print preview of the edited PDF: pages rendered by Windows' renderer at 200 dpi.</summary>
     private DocumentPaginator CreatePdfEditPaginator()
     {
-        var (bytes, _) = BuildEditedPdf();
+        // a PDF whose permissions deny printing needs its verified owner password (print and print preview; the callers
+        // report the exception: nothing is printed or shown)
+        if (!_pdfEdit.Session.CanPrint && !AskOwnerPasswordFor(PdfPermissionTexts.PrintPrompt, "Print"))
+            throw new PdfPermissionException(PdfPermissionTexts.NotPrinted);
+        var (bytes, _) = BuildEditedPdf(ownerPassword: _pdfEdit.Session.OwnerPassword);
         return new PdfPagePaginator(WinPdfDocument.LoadForView(bytes, _pdfEdit.Session.Password), 200);
     }
 
@@ -480,8 +569,12 @@ public partial class MainWindow
 
     // ---- Insert group: Picture, Shapes, Signature (MainWindow.Signature.cs); Shape group: fill, outline, weight ----
 
+    /// <summary>True (and the owner password was asked, but not given) when the PDF is view-only by its permissions.</summary>
+    private bool PdfEditBlocked() => _pdfEdit != null && !_pdfEdit.Session.CanModify && !UnlockPdfEditing();
+
     private void PdfInsertPicture_Click(object sender, RoutedEventArgs e)
     {
+        if (PdfEditBlocked()) return;
         var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Insert Picture", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif|All files|*.*" };
         if (dlg.ShowDialog(this) != true) return;
         try
@@ -524,7 +617,7 @@ public partial class MainWindow
     /// <summary>Arms the PDF view's drawing tool with a shape (the next drag on a page draws it).</summary>
     public void PdfStartShape(PdfShapeKind kind)
     {
-        if (_pdfEdit == null) return;
+        if (_pdfEdit == null || PdfEditBlocked()) return;
         if (!PdfView.EditTextMode) { PdfEditTextButton.IsChecked = true; PdfView.EditTextMode = true; PdfView.Refresh(); }
         PdfAddTextButton.IsChecked = false;
         PdfView.BeginInsertShape(kind);
@@ -652,4 +745,21 @@ public partial class MainWindow
     }
 
     #endregion
+}
+
+/// <summary>User-facing texts about a PDF's permission flags (owner password needed). {0}: the file name.</summary>
+internal static class PdfPermissionTexts
+{
+    public const string ConvertPrompt = "\"{0}\" has permissions that don't allow copying its content. Enter its owner password to convert it to an editable document:";
+    public const string PrintPrompt = "\"{0}\" has permissions that don't allow printing. Enter its owner password to print it:";
+    public const string EditPrompt = "\"{0}\" has permissions that don't allow changes. Enter its owner password to edit it:";
+    public const string NotConverted = "Not converted: this PDF's permissions don't allow copying its content without its owner password.";
+    public const string NoRendererNotConverted = "This PC can't show PDF pages, and this PDF's permissions don't allow converting it without its owner password.";
+    public const string NotPrinted = "This PDF's permissions don't allow printing without its owner password.";
+    public const string OpenedAsPdf = "Opened as PDF (view only where its permissions say so): converting it needs its owner password.";
+    public const string ViewOnlyInfo = "View only: this PDF's permissions don't allow changes. You can read, zoom and search it; editing needs its owner password.";
+    public const string UnlockButton = "Enter owner password to edit...";
+    public const string Unlocked = "Owner password accepted - you can edit this PDF now";
+    public const string Locked = "This PDF's permissions don't allow changes - use \"Enter owner password to edit\" in the message bar.";
+    public const string CopyLocked = "This PDF's permissions don't allow copying its text - copying needs its owner password.";
 }

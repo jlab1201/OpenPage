@@ -53,6 +53,26 @@ public sealed class PdfEditSession : IDisposable
     public bool HasOwnerAccess { get; private set; }
     /// <summary>Encrypted without an open password: only permissions are restricted (removing them needs the owner password).</summary>
     public bool IsPermissionsOnly => IsEncrypted && Password == null && !HasOwnerAccess;
+    /// <summary>The file's permission flags (all allowed when it isn't encrypted).</summary>
+    public PdfEditWriter.PdfPermissions Permissions { get; private set; } = PdfEditWriter.PdfPermissions.All;
+    /// <summary>The owner password typed and verified during this session (GrantOwnerAccess), or null. The file stays opened
+    /// with Password; the owner password is passed along where owner rights are needed (save, print, convert).</summary>
+    public string OwnerPassword { get; private set; }
+    /// <summary>Owner rights: opened with the owner password, or it was verified later (GrantOwnerAccess).</summary>
+    public bool HasOwnerRights => HasOwnerAccess || OwnerPassword != null;
+    /// <summary>The permission flags allow it, or the owner password is known (DMCA-safe: nothing denied without it).</summary>
+    public bool CanModify => !IsEncrypted || HasOwnerRights || Permissions.Modify;
+    public bool CanPrint => !IsEncrypted || HasOwnerRights || Permissions.Print;
+    public bool CanExtract => !IsEncrypted || HasOwnerRights || Permissions.Extract;
+
+    /// <summary>Checks an owner password on the worker and, when it is the file's owner password, records it (OwnerPassword).
+    /// The task's result is false for any other password.</summary>
+    public Task<bool> GrantOwnerAccessAsync(string ownerPassword) => Invoke(() =>
+    {
+        if (string.IsNullOrEmpty(ownerPassword) || !PdfEditWriter.VerifyOwnerPassword(Bytes, ownerPassword)) return false;
+        OwnerPassword = ownerPassword;
+        return true;
+    });
     public int PageCount { get; private set; }
     /// <summary>Displayed page sizes in DIPs (crop box, rotation applied), from Windows' renderer.</summary>
     public Size[] PageSizes { get; private set; } = Array.Empty<Size>();
@@ -97,6 +117,7 @@ public sealed class PdfEditSession : IDisposable
         UglyToad.PdfPig.PdfDocument pig = null;
         PdfSharp.Pdf.PdfDocument import = null;
         bool encrypted, ownerAccess;
+        PdfEditWriter.PdfPermissions permissions;
         Size[] sizes;
         try
         {
@@ -116,6 +137,14 @@ public sealed class PdfEditSession : IDisposable
                 ownerAccess = encrypted && password != null && PdfEditWriter.VerifyOwnerPassword(bytes, password);
             }
             catch (Exception) { encrypted = password != null; ownerAccess = false; }
+            // permission flags: denied ones need the owner password (CanModify / CanPrint / CanExtract); unreadable: none allowed
+            try
+            {
+                permissions = !encrypted ? PdfEditWriter.PdfPermissions.All
+                    : import != null ? new PdfEditWriter.PdfPermissions(import.SecuritySettings.PermitPrint, import.SecuritySettings.PermitModifyDocument, import.SecuritySettings.PermitExtractContent)
+                    : PdfEditWriter.GetPermissions(bytes, password);
+            }
+            catch (Exception) { permissions = PdfEditWriter.PdfPermissions.None; }
             sizes = new Size[win.PageCount];
             for (int i = 0; i < sizes.Length; i++) sizes[i] = win.PageSize(i);
         }
@@ -140,6 +169,7 @@ public sealed class PdfEditSession : IDisposable
         Password = password;
         IsEncrypted = encrypted;
         HasOwnerAccess = ownerAccess;
+        Permissions = permissions;
         PageCount = sizes.Length;
         PageSizes = sizes;
         Bytes = bytes;

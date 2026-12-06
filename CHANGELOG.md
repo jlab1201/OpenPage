@@ -2,6 +2,13 @@
 
 All notable changes to OpenPage. The newest version is first. For what OpenPage does, see [README.md](README.md) and [docs/UserGuide.md](docs/UserGuide.md).
 
+- 1.7.9: **Respecting document protections.**
+  - PDFs with permission restrictions are view-only for the actions they forbid until you enter the owner password: editing, printing, converting and copying text. Reading, zooming and searching always work.
+  - Remove Password on a restricted PDF, or on a protected Word document, requires its password.
+  - A Word document that restricts editing opens read-only until you enter its protection password.
+  - Watermark removal is never automatic by default ("Leave out watermarks" is now off), and it always shows the ownership notice.
+  - New Acceptable Use policy (ACCEPTABLE_USE.md, included in the download and linked from File › About): use OpenPage only on documents you own or have permission to change; it never cracks or bypasses passwords.
+  - Fixed: Remove Password could drop the restrictions of a PDF opened with only its open password.
 - 1.7.8: **Security hardening.**
   - Hostile font names in documents and PDFs (names that point at a file or network location) can no longer make OpenPage load fonts from anywhere; they fall back to the default font.
   - XML is read with DTD processing off, so documents cannot pull in external entities.

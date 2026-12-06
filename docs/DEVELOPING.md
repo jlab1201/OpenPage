@@ -29,7 +29,7 @@ Open a PDF and choose **Edit as PDF**: the pages stay exactly as they are, and y
 
 - **PDF viewer**: read pages at any zoom, search the text, and use full-screen **Read Mode** (F11).
 - **Headers and footers**: running headers, footers and page numbers are recognised, so they stay out of your text when you convert a PDF.
-- **Password-protected and restricted PDFs**: open them with the password. Save a copy without the password when the file is yours to change. Saving a protected PDF keeps it protected (AES-256).
+- **Password-protected and restricted PDFs**: open them with the password. A PDF's permission restrictions (printing, copying, changes) are respected: each forbidden action, and saving a copy without the protection, needs the owner password. Saving a protected PDF keeps it protected (AES-256).
 - **Forms and scanned PDFs**: form fields and bookmarks survive editing, and scanned pages are kept as pictures.
 - **Merge PDFs**: combine files, pick page ranges, reorder by dragging; you get one PDF with a bookmark per file.
 
@@ -37,7 +37,7 @@ Open a PDF and choose **Edit as PDF**: the pages stay exactly as they are, and y
 
 - **Opens and saves `.docx`** and keeps everything it does not edit (styles, comments, tracked changes, equations, charts) exactly as it was. Also opens `.rtf` and `.txt`.
 - Ribbon, real pages with rulers, styles, lists, tables, pictures, shapes, headers and footers, footnotes, table of contents, fields, comments, track changes, find and replace, spelling and Print Preview.
-- **Password-protected `.docx`** files open with their password, and you can save a copy without it.
+- **Password-protected `.docx`** files open with their password, and you can save a copy without it. A `.docx` with an editing restriction opens read-only until its protection password is entered.
 - **Signatures**: draw one or import it from an image, and it is saved for next time.
 
 ![The same document in the dark theme](screenshots/editor-dark.png)
@@ -336,8 +336,10 @@ How it works (`MainWindow.PdfEdit.cs`, `Document/PdfEdit/`, `Controls/PdfEditVie
   shadings, XObjects, inline images) is copied unchanged; the new text is drawn on top with the mapped installed font,
   embedded as a Unicode subset (searchable). Pages without edits aren't touched. The result goes to a temporary file
   that atomically replaces the PDF (a `.bak` exists only during the swap) and is reloaded. An encrypted PDF is saved
-  with the same password; a file that needs its owner password to be modified is rebuilt from its pages (bookmarks,
-  forms and permissions aren't kept, and a message says so).
+  with the same password. A file with permission restrictions opened without its owner password can't be saved until
+  the owner password is given (it is then opened with it, so the restrictions and everything else are kept); an
+  unrestricted file that needs its owner password to be modified is rebuilt from its pages (bookmarks and forms aren't
+  kept, and a message says so).
 - **Ctrl+S** writes the PDF; **Save As › PDF** writes a copy (the open document stays); **Save As › Word / RTF / text**
   converts the edited PDF; **Print**, print preview and **Export › Create PDF** use the edited PDF. The title bar shows
   "name.pdf - OpenPage" with the unsaved-changes dot and the close prompt; the status bar shows "Page X of Y".
@@ -362,7 +364,8 @@ Limitations: changed and new text uses installed fonts (the PDF's embedded subse
 line can differ slightly from its neighbours; kerning and character-spacing effects of the original aren't reproduced
 for redrawn text; underlines, highlights and strike lines drawn as separate shapes stay where they were; superscripts
 and table cells are separate blocks; locked text (see above) can't be edited; there is no autosave in PDF mode; a PDF
-opened with only its user password loses its outline, forms and permissions when saved.
+opened with only its user password loses its outline and forms when saved (a restricted one needs its owner password
+to be saved at all, and then keeps everything).
 
 ### Converting PDF files
 
@@ -379,7 +382,7 @@ recursive X-Y cut as fallback), then:
   still starts where it did. The running headers' and footers' positions become the header and footer distances. A page
   break separates PDF pages, except where a paragraph clearly runs on (no sentence end, same style, full last line).
   Running headers and footers repeated on most pages, and bare page numbers, are left out.
-- **Watermarks**: with "Leave out watermarks" (open dialog, on by default, `PdfConvertRemoveWatermarks` in
+- **Watermarks**: with "Leave out watermarks" (open dialog, off by default, `PdfConvertRemoveWatermarks` in
   `settings.json`), the watermarks the Watermark Remover finds with high confidence (see "Editing PDFs") are taken out of
   a copy of the file before the analysis, so they don't become text or pictures; the message bar names them.
 - **Text**: lines are joined into paragraphs (line spacing, indents, font changes, short last lines); multi-column pages
@@ -415,7 +418,11 @@ recursive X-Y cut as fallback), then:
   together with the words inside them; page backgrounds and white-only paths are left out. On pages with drawings the
   paragraphs keep their vertical gaps so the text stays next to its graphics. Only pictures that can't be decoded
   produce the "Some graphics could not be converted" note.
-- **Encrypted** PDFs open directly when they have no open password, otherwise OpenPage asks for it. **Scanned** pages
+- **Encrypted** PDFs: OpenPage asks for the open password when there is one. A PDF whose permissions deny copying its
+  content is converted only with its owner password (`PdfAnalyzer.EnsureMayExtract`, `PdfPermissionException`); File ›
+  Open with Convert falls back to view-only Edit as PDF when it isn't given. Watermarks are left out only when the user
+  turned the option on (`PdfReader.Load` / `--convert` never do), and not from a file that denies changes without its
+  owner password. **Scanned** pages
   without text are inserted as pictures (there is no OCR). A damaged file gives a friendly error. Rotated text is added
   as plain paragraphs. 120 pages convert in about 4 seconds on the development PC.
 

@@ -687,6 +687,7 @@ public class FindReplaceWindow : Window
     /// <summary>Replace: replaces the selected match (if the selection is one), then finds the next.</summary>
     public bool ReplaceOne()
     {
+        if (Editor.IsReadOnly) { SetStatus("This document is read-only."); return false; } // e.g. a protected document
         if (!Prepare(out var o)) return false;
         var search = _host.SearchIndex();
         SearchHit hit;
@@ -717,6 +718,7 @@ public class FindReplaceWindow : Window
     /// <summary>Replace All (one undo step). Returns the number of replacements.</summary>
     public int ReplaceAll()
     {
+        if (Editor.IsReadOnly) { SetStatus("This document is read-only."); return 0; } // e.g. a protected document
         if (!Prepare(out var o)) return 0;
         var sel = Editor.Selection;
         TextPointer start = null, end = null;

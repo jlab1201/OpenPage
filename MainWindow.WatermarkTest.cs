@@ -1388,17 +1388,18 @@ public partial class MainWindow
             _settings.PdfConvertRemoveWatermarks = false;
             OpenFile(F("wm_text.pdf"));
             var with = DocHelpers.PlainText(Editor.Document);
-            _settings.PdfConvertRemoveWatermarks = keep;
+            _settings.PdfConvertRemoveWatermarks = true; // the option is off by default: turned on to check the picture watermark is left out
             OpenFile(F("wm_image.pdf"));
             var images = PictureLayouts.Pictures(Editor.Document).Count();
+            _settings.PdfConvertRemoveWatermarks = keep;
             Log($"convert: info \"{info}\"; pictures in the converted picture-watermark PDF: {images}");
             return !withOut.Contains("CONFIDENTIAL") && withOut.Contains("Body text of page 2") && info.Contains("Watermark left out")
                    && with.Contains("CONFIDENTIAL") && images == 0;
         });
-        step("watermark: the open dialog offers \"Leave out watermarks\" (on by default, only for Convert)", () =>
+        step("watermark: the open dialog offers \"Leave out watermarks\" (off by default, only for Convert)", () =>
         {
             var dlg = new PdfOpenChoiceDialog("x.pdf");
-            bool defaults = dlg.RemoveWatermarks && dlg.Choice == PdfOpenMode.Edit;
+            bool defaults = !dlg.RemoveWatermarks && dlg.Choice == PdfOpenMode.Edit;
             var box = FindLogical<CheckBox>(dlg, c => c.Content is AccessText t && t.Text.Contains("watermarks"));
             bool disabled = box != null && !box.IsEnabled;
             dlg.Choice = PdfOpenMode.Convert;

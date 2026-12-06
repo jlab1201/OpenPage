@@ -51,6 +51,9 @@ public static class PdfEditWriter
                                        bool removePassword, string ownerPassword)
     {
         var openWith = !string.IsNullOrEmpty(ownerPassword) ? ownerPassword : password;
+        // Writing a restricted file without its protection needs its owner password (verified here too, not only by the caller):
+        // a user password alone never lifts the permission restrictions.
+        if (removePassword) EnsureMayRemoveProtection(original, openWith);
         var encrypted = !removePassword && IsEncrypted(original, openWith);
         var doc = OpenForChanges(original, openWith, out warning, out var rebuilt);
         // A file whose restrictions can't be carried over (opened without its owner password) must not be saved as a copy that
@@ -122,7 +125,38 @@ public static class PdfEditWriter
     {
         warning = null;
         if (!IsEncrypted(bytes, password)) return bytes;
+        EnsureMayRemoveProtection(bytes, password);
         return SaveUnprotected(OpenForChanges(bytes, password, out warning));
+    }
+
+    /// <summary>Throws InvalidOperationException when an encrypted PDF with permission restrictions would be written without
+    /// its protection and password isn't its owner password (the user password alone doesn't lift the restrictions).</summary>
+    internal static void EnsureMayRemoveProtection(byte[] bytes, string password)
+    {
+        if (!IsEncrypted(bytes, password) || VerifyOwnerPassword(bytes, password)) return;
+        if (HasRestrictions(bytes, password))
+            throw new InvalidOperationException("This PDF has permission restrictions; removing its protection needs its owner password.");
+    }
+
+    /// <summary>What a PDF's permission flags allow (all true for an unencrypted file).</summary>
+    public readonly record struct PdfPermissions(bool Print, bool Modify, bool Extract)
+    {
+        public static readonly PdfPermissions All = new(true, true, true);
+        public static readonly PdfPermissions None = new(false, false, false);
+    }
+
+    /// <summary>The permission flags of a PDF opened with password (an unencrypted file allows everything; a file that can't
+    /// be read is taken to allow nothing). Owner access isn't considered here: callers check VerifyOwnerPassword.</summary>
+    public static PdfPermissions GetPermissions(byte[] bytes, string password)
+    {
+        if (!IsEncrypted(bytes, password)) return PdfPermissions.All;
+        try
+        {
+            using var doc = PdfSharpReader.Open(new MemoryStream(bytes), password, PdfDocumentOpenMode.Import);
+            var s = doc.SecuritySettings;
+            return new PdfPermissions(s.PermitPrint, s.PermitModifyDocument, s.PermitExtractContent);
+        }
+        catch (Exception) { return PdfPermissions.None; }
     }
 
     /// <summary>True when the PDF is encrypted (an open password, or only a permissions / owner password). PdfPig tells,

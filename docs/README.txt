@@ -61,6 +61,14 @@ License
 OpenPage is free software under the MIT License (LICENSE.txt). It uses
 open-source components listed in THIRD-PARTY-NOTICES.txt.
 
+
+Acceptable use
+--------------
+Use OpenPage only on documents you own or have permission to change.
+OpenPage never cracks or bypasses passwords: a protected document or a PDF
+with permission restrictions needs its password for the actions it forbids.
+See ACCEPTABLE_USE.md (included next to OpenPage.exe).
+
 OpenPage is an independent project. It is not affiliated with, endorsed by
 or sponsored by Microsoft, and it contains no Microsoft Office code.
 Microsoft Word is a trademark of Microsoft Corporation.
