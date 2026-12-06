@@ -1,0 +1,415 @@
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace OpenPage.Controls;
+
+/// <summary>What the edit layer shows for the selected shape (layer = Editor coordinates).</summary>
+public sealed class ShapeSelectionInfo
+{
+    public Rect Rect;            // unrotated box
+    public double Angle;         // degrees, clockwise
+    public bool IsLine;
+    public Point LineStart, LineEnd;
+    public List<Point> Adjust = new();
+}
+
+/*
+ * The shape editing chrome and the drawing tool, above the floating picture layers in the page view
+ * (MainWindow.Shapes.cs). Coordinates are the Editor's (same origin in the page host), unzoomed.
+ *  - Selected shape: frame, 8 resize handles (white circles), the rotation handle above the top edge, yellow adjust
+ *    handles; a line gets its two end handles instead. Dragging a handle shows a dashed preview and reports the result
+ *    on release (Resized, Rotated, Adjusted, LineMoved); Shift keeps the proportions (corners), snaps rotation and line
+ *    angles to 15°. Moving the shape itself is FloatingPictureLayer's / the picture drag's job: the layer only takes
+ *    the mouse on its handles.
+ *  - Drawing (Insert › Shapes): the whole page area takes the mouse with a crosshair; a drag reports the box (Shift: a
+ *    square / 15° line), a click a default-size shape, a scribble its points.
+ */
+public sealed class ShapeEditLayer : FrameworkElement
+{
+    private static readonly Brush Accent = Frozen(new SolidColorBrush(Color.FromRgb(0x0F, 0x76, 0x6E)));
+    private static readonly Pen FramePen = FrozenPen(new Pen(Accent, 1));
+    private static readonly Pen HandlePen = FrozenPen(new Pen(new SolidColorBrush(Color.FromRgb(0x60, 0x60, 0x60)), 1));
+    private static readonly Pen GhostPen = FrozenPen(new Pen(Accent, 1) { DashStyle = new DashStyle(new double[] { 3, 2 }, 0) });
+    private static readonly Brush AdjustFill = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0xD7, 0x00)));
+    private static readonly Pen AdjustPen = FrozenPen(new Pen(new SolidColorBrush(Color.FromRgb(0x80, 0x60, 0x00)), 1));
+    private const double HandleR = 4.5, HitR = 7, RotateGap = 20;
+
+    private ShapeSelectionInfo _sel;
+    private int _drag = -1;                 // handle being dragged: 0..7 resize, 8 rotate, 10+ adjust, 20/21 line ends
+    private Point _start, _current;
+    private bool _drawing, _drawLine, _scribble, _drawDown;
+    private readonly List<Point> _scribblePoints = new();
+
+    public event Action<Rect> Resized;
+    public event Action<double> Rotated;
+    public event Action<int, Point> Adjusted;
+    public event Action<Point, Point> LineMoved;
+    /// <summary>Drawing finished: start, end (equal for a click).</summary>
+    public event Action<Point, Point> DrawCompleted;
+    public event Action<List<Point>> ScribbleCompleted;
+
+    /// <summary>Outline of the shape with an adjust handle at a point (layer coordinates), for the drag preview.</summary>
+    public Func<int, Point, Geometry> AdjustPreview { get; set; }
+
+    public ShapeSelectionInfo Selection => _sel;
+    public bool IsDrawing => _drawing;
+    public bool IsDragging => _drag >= 0;
+
+    public ShapeEditLayer()
+    {
+        SnapsToDevicePixels = true;
+        Focusable = false;
+    }
+
+    public void SetSelection(ShapeSelectionInfo sel)
+    {
+        if (_drag >= 0) return;
+        _sel = sel;
+        InvalidateVisual();
+    }
+
+    public void BeginDraw(bool line, bool scribble = false)
+    {
+        _drawing = true;
+        _drawLine = line;
+        _scribble = scribble;
+        _drawDown = false;
+        _scribblePoints.Clear();
+        Cursor = Cursors.Cross;
+        InvalidateVisual();
+    }
+
+    public void CancelDraw()
+    {
+        _drawing = _drawDown = false;
+        Cursor = null;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        InvalidateVisual();
+    }
+
+    #region Geometry helpers
+
+    private Point Center => new(_sel.Rect.X + _sel.Rect.Width / 2, _sel.Rect.Y + _sel.Rect.Height / 2);
+
+    private static Point Rotate(Point p, Point c, double deg)
+    {
+        var a = deg * Math.PI / 180;
+        double dx = p.X - c.X, dy = p.Y - c.Y;
+        return new Point(c.X + dx * Math.Cos(a) - dy * Math.Sin(a), c.Y + dx * Math.Sin(a) + dy * Math.Cos(a));
+    }
+
+    /// <summary>The 8 resize handles (TL, T, TR, R, BR, B, BL, L) and the rotation handle, rotated.</summary>
+    private Point[] HandlePoints(Rect r, double angle)
+    {
+        var c = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+        var pts = new[]
+        {
+            r.TopLeft, new Point(c.X, r.Top), r.TopRight, new Point(r.Right, c.Y), r.BottomRight, new Point(c.X, r.Bottom), r.BottomLeft, new Point(r.Left, c.Y),
+            new Point(c.X, r.Top - RotateGap),
+        };
+        return pts.Select(p => Rotate(p, c, angle)).ToArray();
+    }
+
+    private int HandleAt(Point p)
+    {
+        if (_sel == null) return -1;
+        if (_sel.IsLine)
+        {
+            if ((p - _sel.LineStart).Length <= HitR) return 20;
+            if ((p - _sel.LineEnd).Length <= HitR) return 21;
+        }
+        for (int i = 0; i < _sel.Adjust.Count; i++)
+            if ((p - _sel.Adjust[i]).Length <= HitR) return 10 + i;
+        if (_sel.IsLine) return -1;
+        var hp = HandlePoints(_sel.Rect, _sel.Angle);
+        for (int i = 0; i < hp.Length; i++)
+        {
+            if (i is 1 or 5 && _sel.Rect.Width < 12 || i is 3 or 7 && _sel.Rect.Height < 12) continue;
+            if ((p - hp[i]).Length <= HitR) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>The box after dragging resize handle h by the mouse (rotation aware; Shift keeps proportions on corners).</summary>
+    public static Rect ResizeBox(Rect r, double angle, int h, Vector delta, bool keepRatio)
+    {
+        var a = -angle * Math.PI / 180;
+        var d = new Vector(delta.X * Math.Cos(a) - delta.Y * Math.Sin(a), delta.X * Math.Sin(a) + delta.Y * Math.Cos(a));
+        double l = -r.Width / 2, t = -r.Height / 2, rr = r.Width / 2, b = r.Height / 2;
+        bool left = h is 0 or 6 or 7, right = h is 2 or 3 or 4, top = h is 0 or 1 or 2, bottom = h is 4 or 5 or 6;
+        if (left) l += d.X;
+        if (right) rr += d.X;
+        if (top) t += d.Y;
+        if (bottom) b += d.Y;
+        if (rr - l < 2) { if (left) l = rr - 2; else rr = l + 2; }
+        if (b - t < 2) { if (top) t = b - 2; else b = t + 2; }
+        if (keepRatio && h is 0 or 2 or 4 or 6 && r.Width > 0 && r.Height > 0)
+        {
+            double sx = (rr - l) / r.Width, sy = (b - t) / r.Height, s = Math.Max(sx, sy);
+            double nw = r.Width * s, nh = r.Height * s;
+            if (left) l = rr - nw; else rr = l + nw;
+            if (top) t = b - nh; else b = t + nh;
+        }
+        var lc = new Vector((l + rr) / 2, (t + b) / 2);
+        var ra = angle * Math.PI / 180;
+        var shift = new Vector(lc.X * Math.Cos(ra) - lc.Y * Math.Sin(ra), lc.X * Math.Sin(ra) + lc.Y * Math.Cos(ra));
+        var c = new Point(r.X + r.Width / 2, r.Y + r.Height / 2) + shift;
+        double w = rr - l, hh = b - t;
+        return new Rect(c.X - w / 2, c.Y - hh / 2, w, hh);
+    }
+
+    /// <summary>15° steps for a line from a to b (Shift).</summary>
+    public static Point SnapLine(Point a, Point b)
+    {
+        var v = b - a;
+        var len = v.Length;
+        var ang = Math.Round(Math.Atan2(v.Y, v.X) / (Math.PI / 12)) * (Math.PI / 12);
+        return a + new Vector(Math.Cos(ang) * len, Math.Sin(ang) * len);
+    }
+
+    public static double RotationAt(Point center, Point p, bool snap)
+    {
+        var deg = Math.Atan2(p.Y - center.Y, p.X - center.X) * 180 / Math.PI + 90;
+        if (snap) deg = Math.Round(deg / 15) * 15;
+        return (deg % 360 + 360) % 360;
+    }
+
+    #endregion
+
+    #region Rendering
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (_drawing && _drawDown) DrawRubberBand(dc);
+        if (_sel == null || _drawing) return;
+        var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        if (_drag >= 0) DrawGhost(dc, shift);
+        if (_sel.IsLine)
+        {
+            Handle(dc, _sel.LineStart);
+            Handle(dc, _sel.LineEnd);
+        }
+        else
+        {
+            var r = _sel.Rect;
+            var c = Center;
+            dc.PushTransform(new RotateTransform(_sel.Angle, c.X, c.Y));
+            dc.DrawRectangle(null, FramePen, r);
+            dc.DrawLine(FramePen, new Point(c.X, r.Top), new Point(c.X, r.Top - RotateGap + HandleR));
+            dc.Pop();
+            var hp = HandlePoints(r, _sel.Angle);
+            for (int i = 0; i < 8; i++)
+            {
+                if (i is 1 or 5 && r.Width < 12 || i is 3 or 7 && r.Height < 12) continue;
+                Handle(dc, hp[i]);
+            }
+            // Rotation handle: a circular arrow.
+            var rp = hp[8];
+            dc.DrawEllipse(Brushes.White, HandlePen, rp, 6, 6);
+            var arc = new StreamGeometry();
+            using (var g = arc.Open())
+            {
+                g.BeginFigure(new Point(rp.X + 3.2, rp.Y - 1.5), false, false);
+                g.ArcTo(new Point(rp.X - 1.5, rp.Y - 3.2), new Size(3.5, 3.5), 0, true, SweepDirection.Clockwise, true, false);
+            }
+            arc.Freeze();
+            dc.DrawGeometry(null, FramePen, arc);
+        }
+        foreach (var a in _sel.Adjust)
+        {
+            var d = new StreamGeometry();
+            using (var g = d.Open())
+            {
+                g.BeginFigure(new Point(a.X, a.Y - 5), true, true);
+                g.PolyLineTo(new[] { new Point(a.X + 5, a.Y), new Point(a.X, a.Y + 5), new Point(a.X - 5, a.Y) }, true, true);
+            }
+            d.Freeze();
+            dc.DrawGeometry(AdjustFill, AdjustPen, d);
+        }
+    }
+
+    private static void Handle(DrawingContext dc, Point p) => dc.DrawEllipse(Brushes.White, HandlePen, p, HandleR, HandleR);
+
+    private void DrawRubberBand(DrawingContext dc)
+    {
+        if (_scribble)
+        {
+            if (_scribblePoints.Count < 2) return;
+            var g = new StreamGeometry();
+            using (var c = g.Open())
+            {
+                c.BeginFigure(_scribblePoints[0], false, false);
+                c.PolyLineTo(_scribblePoints.Skip(1).ToList(), true, true);
+            }
+            g.Freeze();
+            dc.DrawGeometry(null, FramePen, g);
+            return;
+        }
+        var end = DrawEnd(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+        if (_drawLine) dc.DrawLine(GhostPen, _start, end);
+        else dc.DrawRectangle(null, GhostPen, new Rect(_start, end));
+    }
+
+    /// <summary>The drawing's end point with Shift applied (square box / 15° line).</summary>
+    private Point DrawEnd(bool shift)
+    {
+        if (!shift) return _current;
+        if (_drawLine) return SnapLine(_start, _current);
+        var v = _current - _start;
+        var s = Math.Max(Math.Abs(v.X), Math.Abs(v.Y));
+        return _start + new Vector(Math.Sign(v.X == 0 ? 1 : v.X) * s, Math.Sign(v.Y == 0 ? 1 : v.Y) * s);
+    }
+
+    private void DrawGhost(DrawingContext dc, bool shift)
+    {
+        var delta = _current - _start;
+        if (_drag is >= 0 and < 8)
+        {
+            var r = ResizeBox(_sel.Rect, _sel.Angle, _drag, delta, shift);
+            var c = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+            dc.PushTransform(new RotateTransform(_sel.Angle, c.X, c.Y));
+            dc.DrawRectangle(null, GhostPen, r);
+            dc.Pop();
+        }
+        else if (_drag == 8)
+        {
+            var c = Center;
+            dc.PushTransform(new RotateTransform(RotationAt(c, _current, shift), c.X, c.Y));
+            dc.DrawRectangle(null, GhostPen, _sel.Rect);
+            dc.Pop();
+        }
+        else if (_drag >= 10 && _drag < 20)
+        {
+            if (AdjustPreview?.Invoke(_drag - 10, _current) is Geometry g) dc.DrawGeometry(null, GhostPen, g);
+        }
+        else if (_drag is 20 or 21)
+        {
+            var (a, b) = LineDrag(shift);
+            dc.DrawLine(GhostPen, a, b);
+        }
+    }
+
+    private (Point Start, Point End) LineDrag(bool shift)
+    {
+        if (_drag == 20) return (shift ? SnapLine(_sel.LineEnd, _current) : _current, _sel.LineEnd);
+        return (_sel.LineStart, shift ? SnapLine(_sel.LineStart, _current) : _current);
+    }
+
+    #endregion
+
+    #region Mouse
+
+    protected override HitTestResult HitTestCore(PointHitTestParameters hit)
+    {
+        if (_drawing || _drag >= 0 || HandleAt(hit.HitPoint) >= 0) return new PointHitTestResult(this, hit.HitPoint);
+        return null;
+    }
+
+    protected override void OnQueryCursor(QueryCursorEventArgs e)
+    {
+        if (_drawing) { e.Cursor = Cursors.Cross; e.Handled = true; return; }
+        var h = _drag >= 0 ? _drag : HandleAt(e.GetPosition(this));
+        if (h < 0) return;
+        if (h is >= 0 and < 8)
+        {
+            // Handle direction, rotated with the shape.
+            var dirs = new[] { 135.0, 90, 45, 0, 135, 90, 45, 0 };
+            var d = ((dirs[h] - (_sel?.Angle ?? 0)) % 180 + 180) % 180;
+            e.Cursor = d < 22.5 || d >= 157.5 ? Cursors.SizeWE : d < 67.5 ? Cursors.SizeNESW : d < 112.5 ? Cursors.SizeNS : Cursors.SizeNWSE;
+        }
+        else if (h == 8) e.Cursor = Cursors.Hand;
+        else e.Cursor = Cursors.Arrow;
+        e.Handled = true;
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        var p = e.GetPosition(this);
+        if (_drawing)
+        {
+            _drawDown = true;
+            _start = _current = p;
+            _scribblePoints.Clear();
+            _scribblePoints.Add(p);
+            CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+        var h = HandleAt(p);
+        if (h < 0) return;
+        _drag = h;
+        _start = _current = p;
+        CaptureMouse();
+        e.Handled = true;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (!IsMouseCaptured) return;
+        _current = e.GetPosition(this);
+        if (_drawing && _scribble && _drawDown && (_current - _scribblePoints[^1]).Length >= 2) _scribblePoints.Add(_current);
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        if (!IsMouseCaptured) return;
+        _current = e.GetPosition(this);
+        var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        ReleaseMouseCapture();
+        e.Handled = true;
+        if (_drawing)
+        {
+            var scribble = _scribble;
+            var pts = _scribblePoints.ToList();
+            var start = _start;
+            var end = (_current - _start).Length < 3 ? _start : DrawEnd(shift);
+            CancelDraw();
+            if (scribble && pts.Count >= 2) ScribbleCompleted?.Invoke(pts);
+            else if (!scribble) DrawCompleted?.Invoke(start, end);
+            return;
+        }
+        Finish(shift);
+    }
+
+    /// <summary>Ends a handle drag at the current point (also used by the self-test).</summary>
+    public void Finish(bool shift)
+    {
+        var h = _drag;
+        _drag = -1;
+        InvalidateVisual();
+        if (h < 0 || _sel == null || (_current - _start).Length < 1) return;
+        if (h < 8) Resized?.Invoke(ResizeBox(_sel.Rect, _sel.Angle, h, _current - _start, shift));
+        else if (h == 8) Rotated?.Invoke(RotationAt(Center, _current, shift));
+        else if (h < 20) Adjusted?.Invoke(h - 10, _current);
+        else
+        {
+            _drag = h;
+            var (a, b) = LineDrag(shift);
+            _drag = -1;
+            LineMoved?.Invoke(a, b);
+        }
+    }
+
+    /// <summary>Simulated drag of a handle (self-test): handle index as in HandleAt, from its position to a point.</summary>
+    public void SimulateDrag(int handle, Point from, Point to, bool shift = false)
+    {
+        _drag = handle;
+        _start = from;
+        _current = to;
+        Finish(shift);
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (_drag >= 0) { _drag = -1; InvalidateVisual(); }
+        if (_drawDown) { _drawDown = false; InvalidateVisual(); }
+    }
+
+    #endregion
+
+    private static Brush Frozen(Brush b) { b.Freeze(); return b; }
+    private static Pen FrozenPen(Pen p) { p.Freeze(); return p; }
+}

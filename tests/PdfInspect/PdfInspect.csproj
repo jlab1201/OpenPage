@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Agent tooling, not part of the app or the release zip (OpenPage.csproj removes tests\**; build-release.ps1 packages only the exe + text files).
+       pdfinspect ops|text|render|diff|info ...   and   pdfinspect gen <fixtures-folder>.   See tests\fixtures\README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>pdfinspect</AssemblyName>
+    <RootNamespace>PdfInspect</RootNamespace>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- the linked app sources leave out what needs the rest of the app (#if !PDFINSPECT) -->
+    <DefineConstants>$(DefineConstants);PDFINSPECT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.1.0" />
+    <PackageReference Include="PDFsharp-WPF" Version="6.2.4" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the app's own sources, linked (not copied): Windows PDF renderer and the .docx decryptor / compound file reader -->
+    <Compile Include="..\..\Document\PdfEdit\WinPdf.cs" Link="app\WinPdf.cs" />
+    <Compile Include="..\..\Document\OfficeCrypto\OoxmlDecryptor.cs" Link="app\OoxmlDecryptor.cs" />
+    <Compile Include="..\..\Document\OfficeCrypto\CompoundFile.cs" Link="app\CompoundFile.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,99 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>OpenPage</AssemblyName>
+    <RootNamespace>OpenPage</RootNamespace>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Document/PdfEdit/WinPdf.cs calls Windows.Data.Pdf through its COM ABI with function pointers -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Version and file properties (Explorer › Properties › Details). Bump Version for a release. -->
+  <PropertyGroup>
+    <Version>1.7.8</Version>
+    <AssemblyVersion>$(Version).0</AssemblyVersion>
+    <FileVersion>$(Version).0</FileVersion>
+    <WcBuildDate>$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd'))</WcBuildDate>
+    <InformationalVersion>$(Version) (built $(WcBuildDate))</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>OpenPage</Product>
+    <AssemblyTitle>OpenPage</AssemblyTitle>
+    <Title>OpenPage</Title>
+    <Description>OpenPage</Description>
+    <Company>OpenPage</Company>
+    <Authors>OpenPage contributors</Authors>
+    <Copyright>Copyright (c) 2026 OpenPage contributors</Copyright>
+    <NeutralLanguage>en-US</NeutralLanguage>
+  </PropertyGroup>
+
+  <!-- Portable single-file build: dotnet publish -c Release (see build-release.ps1 for the measurements behind these choices) -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained Condition="'$(SelfContained)' == ''">true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- native WPF libraries go inside the exe too; they are extracted once to %TEMP%\.net\OpenPage\<hash> on first launch -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile Condition="'$(SelfContained)' == 'true'">true</EnableCompressionInSingleFile>
+    <!-- ReadyToRun measured: +9.5 MB, no faster warm start with compression and a slower first start, so it stays off.
+         Trimming (PublishTrimmed) is unsupported for WPF. -->
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <!-- embedded portable PDB: crash logs get file/line numbers; no measurable size cost after compression -->
+    <DebugType>embedded</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- Public release builds (build-release.ps1 passes -p:PublicRelease=true) compile out the developer/test command-line switches in App.xaml.cs -->
+  <PropertyGroup Condition="'$(PublicRelease)' == 'true'">
+    <DefineConstants>$(DefineConstants);PUBLIC_RELEASE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.1.0" />
+    <!-- needed: Document\ReaderMetafile.cs renders EMF/WMF pictures with GDI+ -->
+    <PackageReference Include="System.Drawing.Common" Version="8.0.10" />
+    <!-- direct PDF export (DocumentPdfExport.cs), MIT -->
+    <PackageReference Include="PDFsharp-WPF" Version="6.2.4" />
+    <!-- PDF reading for File › Open of .pdf files (Document/PdfReader.cs, Document/Pdf/), Apache-2.0; layout analysis included -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+    <!-- the logo emblem shown on File › About; app.ico and logo.png are built from Assets\logo-source.png by tools\make-icon.ps1 -->
+    <Resource Include="Assets\logo.png" />
+    <Compile Remove="tests\**" />
+    <None Remove="tests\**" />
+    <Page Remove="tests\**" />
+  </ItemGroup>
+
+  <!-- Embedded documents: the user guide (Help › F1, MainWindow.Help.cs) and the notices shown by File › About -->
+  <ItemGroup>
+    <EmbeddedResource Include="docs\UserGuide.md" LogicalName="OpenPage.UserGuide.md" />
+    <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="OpenPage.THIRD-PARTY-NOTICES.txt" />
+    <EmbeddedResource Include="LICENSE.txt" LogicalName="OpenPage.LICENSE.txt" />
+    <!-- DrawingML preset shape geometries (ECMA-376 presetShapeDefinitions subset), Document/Shapes/PresetGeometry.cs -->
+    <EmbeddedResource Include="Document\Shapes\PresetShapes.txt" LogicalName="OpenPage.PresetShapes.txt" />
+  </ItemGroup>
+
+  <!--
+    The self-contained Windows Desktop runtime ships Windows Forms even for WPF-only apps. OpenPage never loads it,
+    so it is left out of the published exe (about 22 MB uncompressed). Set -p:WcKeepUnusedFramework=true to keep it.
+  -->
+  <Target Name="WcRemoveUnusedFrameworkFiles" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(SelfContained)' == 'true' and '$(WcKeepUnusedFramework)' != 'true'">
+    <PropertyGroup>
+      <_WcUnused>;System.Windows.Forms;System.Windows.Forms.Design;System.Windows.Forms.Design.Editors;System.Windows.Forms.Primitives;WindowsFormsIntegration;Microsoft.VisualBasic.Forms;System.Design;System.Drawing.Design;Microsoft.DiaSymReader.Native.amd64;</_WcUnused>
+    </PropertyGroup>
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$(_WcUnused.Contains(';%(Filename);'))" />
+    </ItemGroup>
+  </Target>
+
+</Project>
