@@ -6,15 +6,16 @@
 
 Free forever. No account, no ads, no tracking. Open source (MIT).
 
-![Editing a PDF in OpenPage](docs/screenshots/pdf-edit.png)
+![OpenPage editing a document](docs/screenshots/editor-light.png)
 
-## Top features
+## Features
 
+- **Write and read Word documents**: open and save `.docx` files.
 - **Edit PDFs directly**: change text, move it, and add pictures, shapes and signatures.
 - **Convert PDF to an editable document (.docx)**: lists, tables and pictures come along.
 - **Remove watermarks** from PDFs and documents you own.
+- **Remove passwords** from PDFs and documents you own (you enter the current password once).
 - **Merge PDFs**: pick pages and drag to reorder.
-- **Write Word documents**: open and save `.docx` files.
 
 ## Download
 
