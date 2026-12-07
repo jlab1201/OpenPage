@@ -1115,7 +1115,7 @@ public partial class MainWindow
         head.Children.Add(icon);
         var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         names.Children.Add(new TextBlock { Text = "OpenPage", FontSize = 26, FontWeight = FontWeights.SemiBold });
-        names.Children.Add(BackstageView.Sub("A lightweight, portable word processor for .docx documents, RTF and plain text.", 13));
+        names.Children.Add(BackstageView.Sub("A free word processor and PDF editor. Write documents, then read, edit, convert and merge PDFs.", 13));
         head.Children.Add(names);
         page.Children.Add(head);
 

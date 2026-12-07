@@ -1,6 +1,6 @@
 # OpenPage User Guide
 
-OpenPage is a small, portable word processor for Windows. It opens and saves .docx documents, has a ribbon interface, and needs no installation, account or license. This guide shows how to do the most common tasks. Press **F1** at any time to open it again.
+OpenPage is a free word processor and PDF editor for Windows. It writes .docx documents and reads, edits, converts and merges PDFs, with no account or license. This guide shows how to do the most common tasks. Press **F1** at any time to open it again.
 
 > Tip: this guide is an ordinary OpenPage document. Use the **Navigation Pane** (View tab) to jump between topics, try things out right here, and close it without saving when you're done.
 

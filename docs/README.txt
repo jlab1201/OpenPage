@@ -1,8 +1,8 @@
 OpenPage {VERSION}
 ====================
 
-OpenPage is a small, portable word processor for Windows that opens and saves
-.docx documents and has a ribbon interface.
+OpenPage is a free word processor and PDF editor for Windows. It writes .docx
+documents and reads, edits, converts and merges PDFs.
 
 Built {DATE}.
 
