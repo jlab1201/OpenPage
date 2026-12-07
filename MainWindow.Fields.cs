@@ -18,7 +18,7 @@ namespace OpenPage;
  *    is shaded gray, typing inside a field result goes next to the field, and Delete/Backspace first select the
  *    whole field (a second press deletes it), like Word.
  *  - References › Table of Contents ▾ / Add Text ▾ / Update Table, Insert Caption, Cross-reference; Insert ›
- *    Bookmark, Quick Parts › Field..., Date & Time (with "Update automatically").
+ *    Bookmark, Fields › Field..., Date & Time (with "Update automatically").
  *  - Page numbers (PAGE, NUMPAGES, PAGEREF, TOC entries) come from the page view after a forced repagination.
  *  - Every command is one undo step (BeginChange/EndChange around the whole operation).
  */
@@ -516,7 +516,7 @@ public partial class MainWindow
 
     #endregion
 
-    #region Bookmarks, Quick Parts, Date & Time
+    #region Bookmarks, Fields menu, Date & Time
 
     private sealed class BookmarkHost : IBookmarkHost
     {
@@ -561,7 +561,7 @@ public partial class MainWindow
         new BookmarkDialog(new BookmarkHost(this)) { Owner = this }.ShowDialog();
     }
 
-    private void QuickParts_Click(object sender, RoutedEventArgs e) => ShowMenu((FrameworkElement)sender,
+    private void Fields_Click(object sender, RoutedEventArgs e) => ShowMenu((FrameworkElement)sender,
         ("Field...", InsertFieldDialog),
         ("Document Property: Author", () => InsertFieldAtCaret("AUTHOR \\* MERGEFORMAT")),
         ("Document Property: Title", () => InsertFieldAtCaret("TITLE \\* MERGEFORMAT")),

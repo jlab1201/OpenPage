@@ -329,7 +329,7 @@ Each entry is a link: Ctrl+click it to jump to the heading.
 
 ### Fields
 
-Fields such as page numbers, dates and the table of contents calculate their own text. **F9** updates the field at the cursor (select everything with Ctrl+A first to update all). **Shift+F9** shows the field's code and **Alt+F9** shows all codes. **Insert › Quick Parts › Field** inserts any field.
+Fields such as page numbers, dates and the table of contents calculate their own text. **F9** updates the field at the cursor (select everything with Ctrl+A first to update all). **Shift+F9** shows the field's code and **Alt+F9** shows all codes. **Insert › Fields › Field** inserts any field.
 
 ## Review
 

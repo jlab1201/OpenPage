@@ -290,10 +290,10 @@
                     </HeaderedContentControl>
                     <HeaderedContentControl Header="Text" Style="{StaticResource RibbonGroup}">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource RibbonLarge}" Click="QuickParts_Click" ToolTip="Quick Parts&#x0a;Insert a field (Field...) or a document property.">
+                            <Button Style="{StaticResource RibbonLarge}" Click="Fields_Click" ToolTip="Fields&#x0a;Insert a field (Field...) or a document property.">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource GlyphLarge}" Text="&#xE8F1;"/>
-                                    <TextBlock Style="{StaticResource LargeLabel}" Text="Quick Parts ▾"/>
+                                    <TextBlock Style="{StaticResource LargeLabel}" Text="Fields ▾"/>
                                 </StackPanel>
                             </Button>
                             <Button Style="{StaticResource RibbonLarge}" Click="InsertDateTime_Click" ToolTip="Date &amp; Time&#x0a;Insert the current date or time (optionally as a field that updates automatically).">

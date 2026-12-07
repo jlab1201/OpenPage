@@ -49,7 +49,7 @@ public abstract class FieldDialogBase : Window
     protected static TextBox Box(string text = "") => new() { Text = text, Height = 26, VerticalContentAlignment = VerticalAlignment.Center };
 }
 
-/// <summary>Insert › Quick Parts › Field...: the supported fields with their format options, or any field code.</summary>
+/// <summary>Insert › Fields › Field...: the supported fields with their format options, or any field code.</summary>
 public sealed class FieldDialog : FieldDialogBase
 {
     public static readonly (string Name, string Category, string Help)[] Fields =
