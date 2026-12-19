@@ -25,7 +25,14 @@ public partial class MainWindow
     {
         bool openAfter = _settings.OpenPdfAfterPublish;
         var folder = _path != null ? Path.GetDirectoryName(_path) : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        var file = PdfSaveDialog.Show(this, folder, DisplayName + ".pdf", ref openAfter);
+        string file;
+        try { file = PdfSaveDialog.Show(this, folder, DisplayName + ".pdf", ref openAfter); }
+        catch (Exception ex)
+        {
+            Services.Log.Error("Publish as PDF dialog failed", ex);
+            Alert($"The save dialog couldn't be opened.\n\n{ex.Message}", MessageBoxImage.Error);
+            return true;
+        }
         if (file == null) return true; // cancelled
         _settings.OpenPdfAfterPublish = openAfter;
         int pages;
@@ -43,6 +50,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             Mouse.OverrideCursor = null;
+            Services.Log.Error("Direct PDF export failed", ex);
             return MessageBox.Show(this, $"The PDF couldn't be created directly.\n\n{ex.Message}\n\nPrint it to \"Microsoft Print to PDF\" instead?",
                        "OpenPage", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes;
         }

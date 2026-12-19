@@ -299,6 +299,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            Services.Log.Error("Save failed", ex);
             Alert($"Couldn't save the file.\n\n{ex.Message}", MessageBoxImage.Error);
             return false;
         }
@@ -800,18 +801,26 @@ public partial class MainWindow : Window
     private void CloseInfoBar_Click(object sender, RoutedEventArgs e) => InfoBar.Visibility = Visibility.Collapsed;
 
     // same page breaks as the screen, with headers/footers; Edit as PDF: the edited PDF's pages (MainWindow.PdfEdit.cs)
-    private DocumentPaginator CreatePaginator() => _pdfEdit != null ? CreatePdfEditPaginator() : CreatePagedPaginator();
+    private DocumentPaginator CreatePaginator()
+    {
+        if (PaginatorFaultForTest?.Invoke() is Exception fault) throw fault; // self-test group savecrash (MainWindow.SaveCrashTest.cs)
+        return _pdfEdit != null ? CreatePdfEditPaginator() : CreatePagedPaginator();
+    }
 
+    // Print, Print Preview and the PDF printer: any failure (the print dialog, the print system, building the pages) is an
+    // error message, never an unhandled exception; cancelling a PDF printer's file prompt is silent.
     private void Print()
     {
-        var dlg = new PrintDialog { UserPageRangeEnabled = false };
-        if (dlg.ShowDialog() != true) return;
         try
         {
+            var dlg = new PrintDialog { UserPageRangeEnabled = false };
+            if (dlg.ShowDialog() != true) return;
             dlg.PrintDocument(CreatePaginator(), DisplayName);
         }
+        catch (PrintingCanceledException) { }
         catch (Exception ex)
         {
+            Services.Log.Error("Print failed", ex);
             Alert("Printing failed.\n\n" + ex.Message, MessageBoxImage.Error);
         }
     }
@@ -846,15 +855,24 @@ public partial class MainWindow : Window
             Flash("Choose where to save the PDF...");
             dlg.PrintDocument(CreatePaginator(), DisplayName);
         }
+        catch (PrintingCanceledException) { }
         catch (Exception ex)
         {
+            Services.Log.Error("PDF export via the PDF printer failed", ex);
             Alert("PDF export failed.\n\n" + ex.Message, MessageBoxImage.Error);
         }
     }
 
     private void ShowPrintPreview()
     {
-        var preview = new PrintPreviewWindow(CreatePaginator(), DisplayName) { Owner = this };
+        PrintPreviewWindow preview;
+        try { preview = new PrintPreviewWindow(CreatePaginator(), DisplayName) { Owner = this }; }
+        catch (Exception ex)
+        {
+            Services.Log.Error("Print Preview failed", ex);
+            Alert("Print Preview failed.\n\n" + ex.Message, MessageBoxImage.Error);
+            return;
+        }
         preview.PrintRequested += Print;
         preview.ShowDialog();
     }

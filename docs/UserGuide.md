@@ -426,6 +426,7 @@ Use OpenPage only on documents you own or have permission to change. OpenPage ne
 ### If something goes wrong
 
 - If OpenPage runs into a problem, it saves your unsaved work, writes a report to the **Logs** folder in the data folder and shows a message. Choose **Continue** to keep working (saving your documents soon is a good idea) or **Close OpenPage**. The next start offers the saved copy.
+- Errors while saving, printing or exporting are also written to **openpage.log** in the Logs folder of the data folder.
 - A document that won't open may be damaged or in an unsupported format. Try opening it in another program and saving it again as .docx.
 - If the window opens off screen or looks wrong, delete **settings.json** in the data folder.
 - Windows SmartScreen may warn about an unknown app the first time. Choose **More info › Run anyway** if you got OpenPage from a source you trust.

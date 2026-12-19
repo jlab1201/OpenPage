@@ -248,6 +248,7 @@ public partial class DocxReader
     /// <summary>w:drawing / w:pict / w:object / mc:AlternateContent: a picture, or a placeholder box for other graphics.</summary>
     private Inline ConvertGraphic(OpenXmlElement c, string runXml)
     {
+        if (HorizontalRule(c, runXml) is Inline rule) return rule; // VML o:hr (Insert > Horizontal Line, HTML <hr>)
         var names = new HashSet<string>(c.Descendants().Select(e => e.LocalName));
         var kind = GraphicKind(names);
         var (w, h) = GraphicSize(c);
@@ -276,6 +277,91 @@ public partial class DocxReader
             kind = "Picture";
         }
         return DrawingBox(c, runXml, kind, w, h, names);
+    }
+
+    /*
+     * Horizontal rules: a VML rectangle flagged o:hr="t" (Word's Horizontal Line, pasted HTML <hr>), e.g.
+     *   <w:pict><v:rect style="width:0;height:1.5pt" o:hralign="center" o:hrstd="t" o:hr="t" fillcolor="#a0a0a0" stroked="f"/></w:pict>
+     * Width: o:hrpct (tenths of a percent of the available width; 0/absent = 100%) or, without a percentage, the style
+     * width when it is > 0; available = the column (or the table cell from its tcW) minus the paragraph's own indents.
+     * Height: the style height (thickness), colour: fillcolor (#a0a0a0 by default), o:hralign = left / center / right.
+     * Shown as a filled OpaqueElement (so the original w:r is written back verbatim and the rule prints / exports to PDF
+     * like any other drawn element). An image rule (v:imagedata inside) stays a picture.
+     */
+
+    /// <summary>A VML horizontal rule (v:rect o:hr="t") as a drawn line; null when c isn't one.</summary>
+    private Inline HorizontalRule(OpenXmlElement c, string runXml)
+    {
+        var shapes = c.Descendants().Where(e => e.LocalName is "rect" or "line" or "shape" or "roundrect").ToList();
+        if (shapes.Count != 1 || c.Descendants().Any(e => e.LocalName is "imagedata" or "blip" or "txbxContent" or "wsp")) return null;
+        var v = shapes[0];
+        if (!IsTrue(Attr(v, "hr"))) return null;
+
+        var style = Attr(v, "style") ?? "";
+        var available = HrAvailableWidth(c);
+        double width = available;
+        var pct = Num(Attr(v, "hrpct"));
+        if (pct is double p && p > 0) width = available * Math.Min(1000, p) / 1000;
+        else if (pct == null && CssLength(style, "width") is double sw && sw > 0) width = Math.Min(sw, available);
+        width = Math.Max(1, width);
+
+        var height = CssLength(style, "height");
+        if (!(height > 0)) height = Units.PtToPx(1.5);
+        height = Math.Clamp(height, 0.5, 200);
+
+        var color = ParseHex(Attr(v, "fillcolor")) ?? Color.FromRgb(0xA0, 0xA0, 0xA0);
+        var offset = (Attr(v, "hralign") ?? "left") switch
+        {
+            "center" => (available - width) / 2,
+            "right" => available - width,
+            _ => 0,
+        };
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        var el = new OpaqueElement(runXml, OpaqueKind.Drawing)
+        {
+            Width = width,
+            Height = height,
+            Background = brush,
+            Margin = new Thickness(Math.Max(0, offset), 0, 0, 0),
+            SnapsToDevicePixels = true,
+            ToolTip = "Horizontal line",
+        };
+        return new InlineUIContainer(el) { BaselineAlignment = BaselineAlignment.Center };
+    }
+
+    private static bool IsTrue(string v) => v is "t" or "true" or "1" or "on";
+
+    private static Color? ParseHex(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return null;
+        s = s.Trim().Split(' ')[0];
+        if (s.StartsWith('#')) s = s[1..];
+        if (s.Length == 3) s = string.Concat(s.Select(ch => new string(ch, 2)));
+        if (s.Length != 6 || !int.TryParse(s, System.Globalization.NumberStyles.HexNumber, null, out var rgb))
+        {
+            try { return (Color)ColorConverter.ConvertFromString(s); } catch { return null; } // VML named colours (black, gray...)
+        }
+        return Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+    }
+
+    /// <summary>The width a full-width rule takes: the table cell (tcW in twips) or the column, minus the paragraph's indents.</summary>
+    private double HrAvailableWidth(OpenXmlElement c)
+    {
+        double width = Page.ContentWidth;
+        var tc = c.Ancestors().FirstOrDefault(a => a.LocalName == "tc");
+        var tcW = tc?.ChildElements.FirstOrDefault(e => e.LocalName == "tcPr")?.ChildElements.FirstOrDefault(e => e.LocalName == "tcW");
+        if (tcW != null && (Attr(tcW, "type") ?? "dxa") == "dxa" && Num(Attr(tcW, "w")) is double tw && tw > 0)
+            width = Math.Min(width, Units.TwipsToPx(tw) - Units.TwipsToPx(2 * 108)); // default cell margins
+        var ind = c.Ancestors().FirstOrDefault(a => a.LocalName == "p")?.ChildElements.FirstOrDefault(e => e.LocalName == "pPr")
+            ?.ChildElements.FirstOrDefault(e => e.LocalName == "ind");
+        if (ind != null)
+        {
+            var left = Num(Attr(ind, "left") ?? Attr(ind, "start")) ?? 0;
+            var right = Num(Attr(ind, "right") ?? Attr(ind, "end")) ?? 0;
+            width -= Units.TwipsToPx(Math.Max(0, left)) + Units.TwipsToPx(Math.Max(0, right));
+        }
+        return Math.Max(24, width - 2); // a hair narrower than the line so it never wraps
     }
 
     /// <summary>Placeholder label for non-picture graphics; null for a plain picture.</summary>

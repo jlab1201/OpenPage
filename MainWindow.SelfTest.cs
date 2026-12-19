@@ -49,7 +49,7 @@ public partial class MainWindow
         // Developer shortcut: OPENPAGE_SELFTEST_ONLY=shapes (or pdf: opening PDFs; pdfedit: Edit as PDF; objects: move handles,
         // PDF pictures / shapes / signatures; watermark: the Watermark Remover; password: saving without a password) runs just one area's steps.
         var only = Environment.GetEnvironmentVariable("OPENPAGE_SELFTEST_ONLY");
-        if (only is "shapes" or "pdf" or "pdfedit" or "objects" or "watermark" or "password" or "merge" or "printpreview" or "readmode" or "wmnav" or "atomicsave" or "backstagelook" or "inputlimits" or "fonturi" or "signature" or "pwsave" or "pdfperm" or "docxprotect" or "pdflimits" or "reviewfix")
+        if (only is "shapes" or "pdf" or "pdfedit" or "objects" or "watermark" or "password" or "merge" or "printpreview" or "readmode" or "wmnav" or "atomicsave" or "backstagelook" or "inputlimits" or "fonturi" or "signature" or "pwsave" or "pdfperm" or "docxprotect" or "pdflimits" or "reviewfix" or "savecrash" or "docxshapes")
         {
             if (only == "pwsave") SelfTestPwSave(Step, folder); else
             if (only == "pdfperm") SelfTestPdfPerm(Step, folder); else
@@ -70,6 +70,8 @@ public partial class MainWindow
             else if (only == "fonturi") SelfTestFontUri(Step, folder);
             else if (only == "pdflimits") SelfTestPdfLimits(Step, folder);
             else if (only == "reviewfix") SelfTestReviewFix(Step, folder);
+            else if (only == "docxshapes") SelfTestDocxShapes(Step, folder);
+            else if (only == "savecrash") SelfTestSaveCrash(Step, folder);
             else SelfTestPdfImport(Step, folder);
             log.AppendLine($"\n{passed} passed, {failed} failed");
             _dirty = false;
@@ -508,10 +510,12 @@ public partial class MainWindow
     partial void SelfTestReadMode(Action<string, Func<bool>> step, string folder);      // MainWindow.ReadMode.cs (group readmode)
     partial void SelfTestWmNav(Action<string, Func<bool>> step, string folder);         // MainWindow.WmNavTest.cs (group wmnav)
     partial void SelfTestBackstageLook(Action<string, Func<bool>> step, string folder); // MainWindow.BackstageLookTest.cs (group backstagelook)
+    partial void SelfTestSaveCrash(Action<string, Func<bool>> step, string folder);   // MainWindow.SaveCrashTest.cs (group savecrash)
     partial void SelfTestAtomicSave(Action<string, Func<bool>> step, string folder);  // MainWindow.AtomicSaveTest.cs (group atomicsave)
     partial void SelfTestInputLimits(Action<string, Func<bool>> step, string folder);  // MainWindow.InputLimitsTest.cs (group inputlimits)
     partial void SelfTestReviewFix(Action<string, Func<bool>> step, string folder);  // MainWindow.ReviewFixTest.cs (group reviewfix)
     partial void SelfTestFontUri(Action<string, Func<bool>> step, string folder);  // MainWindow.FontUriTest.cs (group fonturi)
+    partial void SelfTestDocxShapes(Action<string, Func<bool>> step, string folder);  // MainWindow.DocxShapesTest.cs (group docxshapes)
     partial void SelfTestSignature(Action<string, Func<bool>> step, string folder);  // MainWindow.SignatureTest.cs (group signature)
     partial void SelfTestPdfLimits(Action<string, Func<bool>> step, string folder);  // MainWindow.PdfLimitsTest.cs (group pdflimits)
 

@@ -896,7 +896,15 @@ public partial class MainWindow
     {
         var dlg = new PrintDialog { UserPageRangeEnabled = false };
         try { if (_printerBox?.SelectedItem is string n && FindQueue(n) is PrintQueue q) dlg.PrintQueue = q; } catch (PrintSystemException) { }
-        if (dlg.ShowDialog() == true && dlg.PrintQueue != null)
+        bool chosen;
+        try { chosen = dlg.ShowDialog() == true && dlg.PrintQueue != null; }
+        catch (Exception ex)
+        {
+            Services.Log.Error("Printer dialog failed", ex);
+            Alert("The printer settings couldn't be opened.\n\n" + ex.Message, MessageBoxImage.Error);
+            return;
+        }
+        if (chosen)
         {
             if (!_printerBox.Items.Contains(dlg.PrintQueue.FullName)) _printerBox.Items.Add(dlg.PrintQueue.FullName);
             _printerBox.SelectedItem = dlg.PrintQueue.FullName;
@@ -940,9 +948,11 @@ public partial class MainWindow
             CloseBackstage();
             Flash($"Sent {pages.Count} page{(pages.Count == 1 ? "" : "s")} to {printer}");
         }
-        catch (Exception ex) when (ex is PrintSystemException or InvalidOperationException or IOException)
+        catch (PrintingCanceledException) { Mouse.OverrideCursor = null; } // a PDF printer's file prompt was cancelled
+        catch (Exception ex) // any print-system / driver / page error (COMException, Win32Exception, XPS errors...): a message, not a crash
         {
             Mouse.OverrideCursor = null;
+            Services.Log.Error("Print failed", ex);
             Alert("Printing failed.\n\n" + ex.Message, MessageBoxImage.Error);
         }
         finally

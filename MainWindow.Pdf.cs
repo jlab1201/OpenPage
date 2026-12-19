@@ -207,6 +207,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
+            Services.Log.Error("Save As PDF failed", ex);
             Alert($"The PDF couldn't be saved.\n\n{ex.Message}\n\nIf the file is open in a PDF viewer, close it and try again.", MessageBoxImage.Error);
             return false;
         }

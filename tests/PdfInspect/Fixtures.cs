@@ -55,6 +55,7 @@ internal static class Fixtures
         Save("docx_deep_xml.docx", p => File.WriteAllBytes(p, DocxDeepXml(3000)));
         Save("docx_huge_image.docx", p => File.WriteAllBytes(p, DocxHugeImage(12000)));
         Save("docx_font_location.docx", p => File.WriteAllBytes(p, DocxFontLocation()));
+        Save("docx_vml_hr.docx", p => File.WriteAllBytes(p, DocxVmlHr()));
         Save("signature_ink.png", p => File.WriteAllBytes(p, SignatureInkPng()));
         Save("signature_huge.png", p => File.WriteAllBytes(p, HugePng(8000)));
         // hostile PDFs / encrypted .docx for the PDF and decryption limits (self-test group pdflimits; Document\Pdf\PdfLimits.cs)
@@ -620,6 +621,26 @@ internal static class Fixtures
             main.Document.Save();
         }
         return ms.ToArray();
+    }
+
+    /// <summary>VML horizontal rules (v:rect o:hr="t" in w:pict, as Word's Horizontal Line / pasted HTML <hr> writes them):
+    /// a default full-width gray rule between two headings, a 50% centred blue 3pt rule (o:hrpct="500"), and a rule in an
+    /// indented paragraph (`docxshapes` group).</summary>
+    static byte[] DocxVmlHr()
+    {
+        const string Ns = WNs + " xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"";
+        static string Hr(string id, string attrs, string ppr = "") =>
+            $"<w:p>{ppr}<w:r><w:pict><v:rect id=\"_x0000_i{id}\" {attrs} stroked=\"f\"/></w:pict></w:r></w:p>";
+        return Rewrite(Docx(false), zip => SetEntry(zip, "word/document.xml", s => s.Write(Encoding.UTF8.GetBytes(
+            $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {Ns}><w:body>" +
+            "<w:p><w:r><w:t>Contact line</w:t></w:r></w:p>" +
+            Hr("1025", "style=\"width:0;height:1.5pt\" o:hralign=\"center\" o:hrstd=\"t\" o:hr=\"t\" fillcolor=\"#a0a0a0\"") +
+            "<w:p><w:r><w:t>SUMMARY</w:t></w:r></w:p>" +
+            Hr("1026", "style=\"width:0;height:3pt\" o:hralign=\"center\" o:hrpct=\"500\" o:hrstd=\"t\" o:hrnoshade=\"t\" o:hr=\"t\" fillcolor=\"#2050c0\"") +
+            "<w:p><w:r><w:t>ACHIEVEMENTS</w:t></w:r></w:p>" +
+            Hr("1027", "style=\"width:0;height:1.5pt\" o:hralign=\"center\" o:hrstd=\"t\" o:hr=\"t\" fillcolor=\"#a0a0a0\"", "<w:pPr><w:ind w:left=\"1440\"/></w:pPr>") +
+            "<w:p><w:r><w:t>End</w:t></w:r></w:p>" +
+            "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr></w:body></w:document>"))));
     }
 
     /// <summary>A valid 1-bit grayscale PNG of side x side pixels, all black (side 8000 = 64 MP: over the 50 MP signature import limit; 12000 = 144 MP: over the 100 MP .docx limit); a few KB.</summary>

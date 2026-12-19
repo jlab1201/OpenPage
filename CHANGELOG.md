@@ -2,6 +2,11 @@
 
 All notable changes to OpenPage. The newest version is first. For what OpenPage does, see [README.md](README.md) and [docs/UserGuide.md](docs/UserGuide.md).
 
+- 1.8.0: **Word horizontal lines and safer printing.**
+  - Horizontal lines from Word documents (the older "horizontal line" kind, from Word's Horizontal Line command or pasted HTML) now open as lines instead of gray "Shape" boxes, and are kept on save and PDF export.
+  - Printing, Print Preview, Publish as PDF and Save As PDF show an error message instead of closing OpenPage when the printer or driver reports an error.
+  - Cancelling a PDF printer's save prompt no longer says "Printing failed".
+  - Save, print and export errors are written to OpenPage-data\Logs\openpage.log.
 - 1.7.9: **Respecting document protections.**
   - PDFs with permission restrictions are view-only for the actions they forbid until you enter the owner password: editing, printing, converting and copying text. Reading, zooming and searching always work.
   - Remove Password on a restricted PDF, or on a protected Word document, requires its password.
