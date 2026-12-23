@@ -12,6 +12,8 @@ All notable changes to OpenPage. The newest version is first. For what OpenPage 
   - Printing to Microsoft Print to PDF keeps your pictures exactly as they are. Its driver used to compress them again, which blurred fine detail and colors; OpenPage now asks for the file name and writes the PDF itself. Page ranges work as before. Other printers print as before.
   - Printing a PDF that is open for editing to Microsoft Print to PDF keeps its real text and pictures instead of turning the pages into images (not for password-protected or restricted PDFs).
   - JPEG photos go into PDFs as their original files, so Save as PDF makes much smaller files with photos (a 4 MB photo used to take about 22 MB). Other pictures are stored without quality loss, as before.
+- Unreleased (after 1.8.0): **Saved PDFs open by themselves.**
+  - Save As PDF and printing to Microsoft Print to PDF now open the finished PDF in your PDF viewer, as Create PDF already did. Clearing "Open file after publishing" in the Create PDF window turns this off everywhere.
 - 1.8.0: **Word horizontal lines and safer printing.**
   - Horizontal lines from Word documents (the older "horizontal line" kind, from Word's Horizontal Line command or pasted HTML) now open as lines instead of gray "Shape" boxes, and are kept on save and PDF export.
   - Printing, Print Preview, Publish as PDF and Save As PDF show an error message instead of closing OpenPage when the printer or driver reports an error.

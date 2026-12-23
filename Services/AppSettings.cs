@@ -112,7 +112,7 @@ public class AppSettings
     public string ProofingLanguage { get; set; }
     public List<string> RecentFiles { get; set; } = new();
 
-    /// <summary>Export › Create PDF: "Open file after publishing" check box (MainWindow.Export.cs).</summary>
+    /// <summary>Export › Create PDF: "Open file after publishing" check box; also applies to Save As PDF and printing to PDF (MainWindow.Export.cs).</summary>
     public bool OpenPdfAfterPublish { get; set; } = true;
 
     /// <summary>File › Open of a PDF: "ask" (the Edit as PDF / Convert choice, Dialogs/PdfOpenDialogs.cs), or the remembered

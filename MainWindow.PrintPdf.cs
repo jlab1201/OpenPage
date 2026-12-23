@@ -60,6 +60,7 @@ public partial class MainWindow
             else PdfExport.Write(pages == null ? paginator : new SubsetPaginator(paginator, pages), file, PrintedPdfInfo(pages));
             var count = pages?.Count ?? paginator.PageCount;
             Flash($"Saved {count} page{(count == 1 ? "" : "s")} to {Path.GetFileName(file)}" + (warning != null ? ". " + warning : ""));
+            OpenSavedPdf(file); // MainWindow.Export.cs
             return PdfPrintResult.Saved;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

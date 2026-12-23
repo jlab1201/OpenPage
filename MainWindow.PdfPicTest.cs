@@ -397,6 +397,47 @@ public partial class MainWindow
                 catch (InvalidOperationException ex) when (ex.Message.Contains("is the open document")) { }
                 return File.ReadAllBytes(source).SequenceEqual(before);
             });
+            step("pdfpic: a saved PDF opens afterwards (Save As, print to PDF, a copy of an edited PDF), only once and only when it should", () =>
+            {
+                var opened = new List<string>();
+                OpenPdfForTest = opened.Add;
+                bool setting = _settings.OpenPdfAfterPublish;
+                try
+                {
+                    _settings.OpenPdfAfterPublish = true;
+                    string At(string name) => Path.Combine(dir, name);
+                    void Expect(string what, params string[] files)
+                    {
+                        Check(opened.SequenceEqual(files), $"{what}: opened {string.Join(", ", opened)}");
+                        opened.Clear();
+                    }
+                    ThreePages();
+                    Check(SaveTo(At("open_saveas.pdf")), "Save As failed");
+                    Expect("Save As", At("open_saveas.pdf"));
+                    PrintPdfPathForTest = () => At("open_print.pdf");
+                    PrintToPdfFile(CreatePaginator());
+                    Expect("print", At("open_print.pdf"));
+                    PrintPdfPathForTest = () => null;
+                    PrintToPdfFile(CreatePaginator());
+                    Expect("print, cancelled");
+                    PrintPdfPathForTest = () => At("open_print.txt");
+                    PrintToPdfFile(CreatePaginator());
+                    Expect("not a .pdf name");
+                    Check(SaveTo(At("open_word.docx")), "saving .docx failed");
+                    Expect("Word document");
+                    _settings.OpenPdfAfterPublish = false;
+                    Check(SaveTo(At("open_off.pdf")), "Save As failed");
+                    Expect("check box off");
+                    _settings.OpenPdfAfterPublish = true;
+                    Check(OpenPdfForEditing(At("open_saveas.pdf")), "not opened for editing");
+                    Check(SaveTo(At("open_copy.pdf")), "saving a copy failed");
+                    Expect("Edit as PDF, a copy", At("open_copy.pdf"));
+                    Check(SaveTo(At("open_saveas.pdf")), "saving over failed");
+                    Expect("Edit as PDF, over the open file");
+                    return true;
+                }
+                finally { OpenPdfForTest = null; _settings.OpenPdfAfterPublish = setting; }
+            });
         }
         finally { PrintPdfPathForTest = null; }
         NewDocument(force: true);

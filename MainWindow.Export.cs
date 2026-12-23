@@ -56,12 +56,27 @@ public partial class MainWindow
         }
         finally { Mouse.OverrideCursor = null; }
         Flash($"Published {Path.GetFileName(file)} ({pages} page{(pages == 1 ? "" : "s")})");
-        if (openAfter)
-        {
-            try { Process.Start(new ProcessStartInfo(file) { UseShellExecute = true }); }
-            catch (Exception) { Flash($"Published {Path.GetFileName(file)}; no PDF viewer is installed to open it"); }
-        }
+        OpenSavedPdf(file);
         return true;
+    }
+
+    /// <summary>Self-test hook (group pdfpic): gets the file name instead of the PDF viewer.</summary>
+    internal static Action<string> OpenPdfForTest;
+
+    /// <summary>Opens a PDF just written by Create PDF, Save As or Print in the default PDF viewer, unless "Open file after
+    /// publishing" (Create PDF's dialog) is off. Never fails: the file is already saved.</summary>
+    private void OpenSavedPdf(string file)
+    {
+        if (!_settings.OpenPdfAfterPublish) return;
+        if (!string.Equals(Path.GetExtension(file), ".pdf", StringComparison.OrdinalIgnoreCase)) return; // never run another file type
+        if (OpenPdfForTest != null) { OpenPdfForTest(file); return; }
+        if (App.TestMode) return;
+        try { Process.Start(new ProcessStartInfo(Path.GetFullPath(file)) { UseShellExecute = true }); }
+        catch (Exception ex)
+        {
+            Services.Log.Error("Opening the saved PDF failed", ex);
+            Flash($"Saved {Path.GetFileName(file)}, but it couldn't be opened in a PDF viewer");
+        }
     }
 
     /// <summary>Writes the current document to a PDF (no dialogs). Returns the number of pages.</summary>

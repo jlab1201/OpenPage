@@ -395,7 +395,14 @@ public partial class MainWindow
     /// <summary>SaveTo in PDF mode: .pdf writes the PDF (a copy under another name), other types convert the edited PDF first.</summary>
     private bool SaveFromPdfMode(string path, bool removePassword = false)
     {
-        if (string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase)) return SavePdfEdits(path, copy: true, removePassword);
+        if (string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            // a copy opens in the PDF viewer; saving over the open PDF doesn't (it is already on screen)
+            bool copy = _path == null || !string.Equals(Path.GetFullPath(path), Path.GetFullPath(_path), StringComparison.OrdinalIgnoreCase);
+            if (!SavePdfEdits(path, copy: true, removePassword)) return false;
+            if (copy) OpenSavedPdf(path); // MainWindow.Export.cs
+            return true;
+        }
         return ConvertPdfModeToWord(path);
     }
 

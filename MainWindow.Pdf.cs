@@ -203,6 +203,7 @@ public partial class MainWindow
             RepairEmbeddedNow(); // MainWindow.UndoRepair.cs
             var pages = ExportPdfTo(path); // MainWindow.Export.cs
             Flash($"Saved a PDF copy: {Path.GetFileName(path)} ({pages} page{(pages == 1 ? "" : "s")})");
+            OpenSavedPdf(path); // MainWindow.Export.cs
             return true;
         }
         catch (Exception ex)
