@@ -814,7 +814,9 @@ public partial class MainWindow : Window
         {
             var dlg = new PrintDialog { UserPageRangeEnabled = false };
             if (dlg.ShowDialog() != true) return;
-            dlg.PrintDocument(CreatePaginator(), DisplayName);
+            var paginator = CreatePaginator();
+            if (IsPdfPrinter(dlg.PrintQueue) && PrintToPdfFile(paginator) != PdfPrintResult.UsePrinter) return; // MainWindow.PrintPdf.cs
+            dlg.PrintDocument(paginator, DisplayName);
         }
         catch (PrintingCanceledException) { }
         catch (Exception ex)

@@ -375,6 +375,8 @@ Read Mode shows only the pages, full screen, with no ribbon, status bar, rulers 
 
 Printouts and PDFs use the same page breaks you see on screen, including headers, footers, footnotes and tracked changes.
 
+Pictures keep all their pixels in a PDF: an ordinary JPEG photo goes in as its original file, other pictures without quality loss. When you print to **Microsoft Print to PDF**, OpenPage asks where to save and writes the PDF itself, because that printer's driver recompresses pictures (a PDF always gets one copy). Password-protected and restricted PDFs still go through the driver.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |

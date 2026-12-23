@@ -24,6 +24,7 @@ Read this before exploring. Paths are relative to the repo root; line counts are
 | MainWindow.ObjectsTest.cs | SelfTestObjects | `objects` | move handles, PDF Insert Picture/Shapes/Signature, signature store |
 | MainWindow.SignatureTest.cs | SelfTestSignature | `signature` | stroke smoothing, signature import (`Document\SignatureImport.cs`), signature store, dialogs |
 | MainWindow.PicResizeTest.cs | SelfTestPicResize | `picresize` | picture handles (in line, wrapped, in front, behind) at rotations / flips / zooms: preview, no reflow, cursors, margins, cancel, undo, read-only, .docx; also the in-text picture drag steps |
+| MainWindow.PdfPicTest.cs | SelfTestPdfPic | `pdfpic` | pictures in PDFs keep all pixels: JPEG bytes / PNG pixels + transparency for every picture kind, ICC / CMYK / turned photos, XPS handed to printers, Print to the built-in PDF printer (routing, page range, cancel, errors), Edit as PDF |
 | MainWindow.ShapesTest.cs | SelfTestShapes | `shapes` | Insert > Shapes, Shape Format, shapes in files / PDF export |
 | MainWindow.Integration.cs | SelfTestIntegration | full | Phase 5 features together, writes `integ_*.docx` |
 | MainWindow.Export.cs | SelfTestPdf | full | direct PDF export checks (`pdf_*.pdf`) |
@@ -53,7 +54,7 @@ Read this before exploring. Paths are relative to the repo root; line counts are
 - `MainWindow.PdfMerge.cs`: `MergePdfsInteractive` (PDF tab Merge button `PdfMergeButton`, File > Export > Merge PDFs in `MainWindow.Backstage.cs`), `MergePdfsTo` (worker thread, Save As rule: never overwrite an input).
 
 ## PDF export
-- `Document\PdfExport.cs`: `PdfExport.Write(DocumentPaginator, path, PdfExportInfo)` (PDFsharp; outline, links, font embedding); `MainWindow.Export.cs` (Save as PDF, `Dialogs\PdfSaveDialog.cs`).
+- `Document\PdfExport.cs`: `PdfExport.Write(DocumentPaginator, path, PdfExportInfo)` (PDFsharp; outline, links, font embedding); `MainWindow.Export.cs` (Save as PDF, `Dialogs\PdfSaveDialog.cs`). `Document\PdfJpeg.cs`: when a JPEG goes in as its own bytes (`DocHelpers.OriginalBytes`). `MainWindow.PrintPdf.cs`: printing to the built-in PDF printer (`IsPdfPrinter`) writes the PDF with this exporter, its driver recompresses pictures.
 
 ## PDF edit session / writer ("Edit as PDF": the file stays a PDF)
 - `MainWindow.PdfEdit.cs` (UI commands, `ConvertPdfModeToWord`, `PdfPagePaginator`, shapes/colors), `Controls\PdfEditView.cs` (1950 lines: page view, selection, text editing, objects, signatures).

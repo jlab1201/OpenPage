@@ -99,8 +99,15 @@ public static class DocHelpers
         }
         bmp.EndInit();
         bmp.Freeze();
+        if (bmp.DecodePixelWidth == 0 && bmp.DecodePixelHeight == 0) Originals.AddOrUpdate(bmp, bytes);
         return bmp;
     }
+
+    // The file each full-size bitmap was decoded from (the same array as ImageData.Bytes, not a copy).
+    private static readonly ConditionalWeakTable<BitmapSource, byte[]> Originals = new();
+
+    /// <summary>The picture file LoadBitmap decoded this bitmap from; null when unknown or when it was decoded smaller.</summary>
+    internal static byte[] OriginalBytes(BitmapSource bmp) => bmp != null && Originals.TryGetValue(bmp, out var bytes) ? bytes : null;
 
     /// <summary>Pixel size from a bitmap's header without decoding it; (0, 0) when unknown.</summary>
     internal static (int Width, int Height) DeclaredPixelSize(byte[] bytes)

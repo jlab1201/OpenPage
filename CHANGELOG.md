@@ -8,6 +8,10 @@ All notable changes to OpenPage. The newest version is first. For what OpenPage 
   - Pictures have side handles to stretch them and a handle to rotate them (Shift: 15° steps).
   - Resizing, rotating, deleting or undoing a large photo no longer freezes the window for seconds, and neither does the spelling check after an edit.
   - Resize handles on shapes apply the change when the mouse button is released.
+- Unreleased (after 1.8.0): **Full picture quality in PDFs.**
+  - Printing to Microsoft Print to PDF keeps your pictures exactly as they are. Its driver used to compress them again, which blurred fine detail and colors; OpenPage now asks for the file name and writes the PDF itself. Page ranges work as before. Other printers print as before.
+  - Printing a PDF that is open for editing to Microsoft Print to PDF keeps its real text and pictures instead of turning the pages into images (not for password-protected or restricted PDFs).
+  - JPEG photos go into PDFs as their original files, so Save as PDF makes much smaller files with photos (a 4 MB photo used to take about 22 MB). Other pictures are stored without quality loss, as before.
 - 1.8.0: **Word horizontal lines and safer printing.**
   - Horizontal lines from Word documents (the older "horizontal line" kind, from Word's Horizontal Line command or pasted HTML) now open as lines instead of gray "Shape" boxes, and are kept on save and PDF export.
   - Printing, Print Preview, Publish as PDF and Save As PDF show an error message instead of closing OpenPage when the printer or driver reports an error.

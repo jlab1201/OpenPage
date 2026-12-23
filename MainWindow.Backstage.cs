@@ -938,6 +938,14 @@ public partial class MainWindow
             var pages = SelectedPrintPages(paginator.PageCount, out var error);
             if (pages == null) { Mouse.OverrideCursor = null; Alert(error, MessageBoxImage.Information); return; }
             var queue = FindQueue(printer) ?? throw new InvalidOperationException($"The printer \"{printer}\" isn't available.");
+            if (IsPdfPrinter(queue)) // OpenPage writes the PDF itself: the driver recompresses pictures (MainWindow.PrintPdf.cs)
+            {
+                var result = PrintToPdfFile(paginator, pages);
+                if (result == PdfPrintResult.Saved) CloseBackstage();
+                if (result != PdfPrintResult.UsePrinter) return;
+                Mouse.OverrideCursor = Cursors.Wait;
+            }
+            if (App.TestMode) throw new InvalidOperationException("Self-tests don't print."); // no printer dialogs or paper
             var ticket = queue.UserPrintTicket?.Clone() ?? queue.DefaultPrintTicket.Clone();
             ticket.CopyCount = copies;
             ticket.PageOrientation = _page.IsLandscape ? PageOrientation.Landscape : PageOrientation.Portrait;

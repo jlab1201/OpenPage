@@ -49,7 +49,7 @@ public partial class MainWindow
         // Developer shortcut: OPENPAGE_SELFTEST_ONLY=shapes (or pdf: opening PDFs; pdfedit: Edit as PDF; objects: move handles,
         // PDF pictures / shapes / signatures; watermark: the Watermark Remover; password: saving without a password) runs just one area's steps.
         var only = Environment.GetEnvironmentVariable("OPENPAGE_SELFTEST_ONLY");
-        if (only is "shapes" or "pdf" or "pdfedit" or "objects" or "watermark" or "password" or "merge" or "printpreview" or "readmode" or "wmnav" or "atomicsave" or "backstagelook" or "inputlimits" or "fonturi" or "signature" or "pwsave" or "pdfperm" or "docxprotect" or "pdflimits" or "reviewfix" or "savecrash" or "docxshapes" or "picresize")
+        if (only is "shapes" or "pdf" or "pdfedit" or "objects" or "watermark" or "password" or "merge" or "printpreview" or "readmode" or "wmnav" or "atomicsave" or "backstagelook" or "inputlimits" or "fonturi" or "signature" or "pwsave" or "pdfperm" or "docxprotect" or "pdflimits" or "reviewfix" or "savecrash" or "docxshapes" or "picresize" or "pdfpic")
         {
             if (only == "pwsave") SelfTestPwSave(Step, folder); else
             if (only == "pdfperm") SelfTestPdfPerm(Step, folder); else
@@ -72,6 +72,7 @@ public partial class MainWindow
             else if (only == "reviewfix") SelfTestReviewFix(Step, folder);
             else if (only == "docxshapes") SelfTestDocxShapes(Step, folder);
             else if (only == "picresize") SelfTestPicResize(Step, folder);
+            else if (only == "pdfpic") SelfTestPdfPic(Step, folder);
             else if (only == "savecrash") SelfTestSaveCrash(Step, folder);
             else SelfTestPdfImport(Step, folder);
             log.AppendLine($"\n{passed} passed, {failed} failed");
@@ -518,6 +519,7 @@ public partial class MainWindow
     partial void SelfTestFontUri(Action<string, Func<bool>> step, string folder);  // MainWindow.FontUriTest.cs (group fonturi)
     partial void SelfTestDocxShapes(Action<string, Func<bool>> step, string folder);  // MainWindow.DocxShapesTest.cs (group docxshapes)
     partial void SelfTestPicResize(Action<string, Func<bool>> step, string folder);   // MainWindow.PicResizeTest.cs (group picresize)
+    partial void SelfTestPdfPic(Action<string, Func<bool>> step, string folder);      // MainWindow.PdfPicTest.cs (group pdfpic)
     partial void SelfTestSignature(Action<string, Func<bool>> step, string folder);  // MainWindow.SignatureTest.cs (group signature)
     partial void SelfTestPdfLimits(Action<string, Func<bool>> step, string folder);  // MainWindow.PdfLimitsTest.cs (group pdflimits)
 

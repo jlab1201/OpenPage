@@ -18,7 +18,8 @@ namespace OpenPage.Document;
  *                        clusters with the font's natural advances are written as one string.
  *  - GeometryDrawing  -> vector paths (fill rule, dashes, caps, joins); gradient fills approximated, other brushes
  *                        (image/drawing/visual brushes) are rasterized at 192 dpi inside the geometry.
- *  - ImageDrawing     -> images (bitmaps embedded once per source; DrawingImages are drawn as vectors).
+ *  - ImageDrawing     -> images with all their pixels, embedded once per source: the original file of an ordinary JPEG
+ *                        (PdfJpeg.CanEmbed), everything else lossless with its transparency; DrawingImages as vectors.
  *  - Visual offsets/transforms, clips and opacity are honoured; opacity masks and bitmap effects are ignored.
  * Per-page sizes come from DocumentPage.Size. Title/author go to the document info, headings to the outline
  * (bookmarks), hyperlinks to link annotations (positions supplied by the caller in page coordinates, DIPs).
@@ -72,6 +73,7 @@ public static class PdfExport
                 if (dp.Visual != null) writer.DrawVisual(g, dp.Visual);
             }
         }
+        PdfJpeg.RestoreOriginals(doc, writer.OriginalJpegs);
         int written = doc.PageCount;
 
         // ---- links ----
@@ -128,6 +130,9 @@ public static class PdfExport
         private readonly Dictionary<(Uri, StyleSimulations, double), XFont> _fonts = new();
         private readonly Dictionary<(Uri, StyleSimulations), XGlyphTypeface> _typefaces = new();
         private readonly Dictionary<ImageSource, XImage> _images = new();
+
+        /// <summary>JPEG files PDFsharp got with an added header (PdfJpeg.WithJfif).</summary>
+        public HashSet<byte[]> OriginalJpegs { get; } = new();
 
         public void DrawVisual(XGraphics g, Visual root)
         {
@@ -447,8 +452,18 @@ public static class PdfExport
             _g.DrawImage(img, rect.X, rect.Y, rect.Width, rect.Height);
         }
 
-        private static XImage ToXImage(BitmapSource bs)
+        private XImage ToXImage(BitmapSource bs)
         {
+            try
+            {
+                if (DocHelpers.OriginalBytes(bs) is byte[] file && PdfJpeg.CanEmbed(file, bs))
+                {
+                    var jpeg = PdfJpeg.WithJfif(file);
+                    if (jpeg != file) OriginalJpegs.Add(file);
+                    return XImage.FromStream(new MemoryStream(jpeg, 0, jpeg.Length, false, true));
+                }
+            }
+            catch (Exception) { } // embedded lossless instead
             try
             {
                 // PNG keeps transparency (PDFsharp writes an SMask); bitmaps are converted to 32 bpp first.
