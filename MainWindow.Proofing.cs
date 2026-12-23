@@ -61,7 +61,9 @@ public partial class MainWindow
 
     private void InitProofing()
     {
-        _proofingTimer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromMilliseconds(1500) };
+        // SystemIdle: after WPF's own spelling scan (ApplicationIdle, in short slices) is through. Asking for the next error
+        // earlier checks all the text it hasn't reached in one go, which froze the window for many seconds.
+        _proofingTimer = new DispatcherTimer(DispatcherPriority.SystemIdle) { Interval = TimeSpan.FromMilliseconds(1500) };
         _proofingTimer.Tick += (_, _) => { _proofingTimer.Stop(); UpdateProofingStatus(); };
         LoadCustomDictionary();
         if (!_dictionaryHandlerRegistered)

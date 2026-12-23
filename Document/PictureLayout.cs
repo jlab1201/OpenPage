@@ -135,8 +135,7 @@ public static class PictureLayouts
             {
                 // Like Word, a rotated picture takes the room of its rotated bounding box in the text.
                 double w = double.IsNaN(img.Width) ? 0 : img.Width, h = double.IsNaN(img.Height) ? 0 : img.Height;
-                var a = layout.RotationDegrees * Math.PI / 180;
-                double bw = Math.Abs(w * Math.Cos(a)) + Math.Abs(h * Math.Sin(a)), bh = Math.Abs(w * Math.Sin(a)) + Math.Abs(h * Math.Cos(a));
+                var (bw, bh) = BoundingBox(w, h, layout.RotationDegrees);
                 double dx = (bw - w) / 2, dy = (bh - h) / 2;
                 img.Margin = new Thickness(dx, dy, dx, dy);
             }
@@ -152,6 +151,31 @@ public static class PictureLayouts
             img.ClearValue(UIElement.RenderTransformProperty);
             img.ClearValue(UIElement.RenderTransformOriginProperty);
         }
+    }
+
+    /// <summary>The bounding box of a w × h picture turned by an angle (degrees).</summary>
+    public static (double W, double H) BoundingBox(double w, double h, double degrees)
+    {
+        var a = degrees * Math.PI / 180;
+        double c = Math.Abs(Math.Cos(a)), s = Math.Abs(Math.Sin(a));
+        return (w * c + h * s, w * s + h * c);
+    }
+
+    /// <summary>The size, scaled down when needed (proportions kept) so the turned picture is at most maxWidth wide.</summary>
+    public static (double W, double H) FitWidth(double w, double h, double degrees, double maxWidth)
+    {
+        var box = BoundingBox(w, h, degrees).W;
+        if (box <= maxWidth + 0.001) return (w, h);
+        var k = maxWidth / box;
+        return (w * k, h * k);
+    }
+
+    /// <summary>True when a point is on the picture as drawn (its rectangle turned with it).</summary>
+    public static bool Contains(PictureLayoutInfo layout, Rect rect, Point p)
+    {
+        if (layout is not { Rotation: not 0 }) return rect.Contains(p);
+        var back = new RotateTransform(-layout.RotationDegrees, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+        return rect.Contains(back.Transform(p));
     }
 
     /// <summary>Rotation and flips around the picture's center (null when none). Applied with origin (0.5, 0.5).</summary>

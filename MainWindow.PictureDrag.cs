@@ -75,7 +75,7 @@ public partial class MainWindow
             if (_frontPictures.HoverImage is Image kept && HoverBounds(kept) is Rect kb) _frontPictures.SetHover(kept, kb);
             return;
         }
-        Image hit = _frontPictures.Items.Where(i => i.Rect.Contains(p)).OrderByDescending(i => i.Layout.RelativeHeight).FirstOrDefault()?.Image;
+        Image hit = _frontPictures.ItemAt(p)?.Image;
         if (hit == null && source is Image img)
         {
             if ( PictureLayouts.ContainerOf(img) is TextElement c && DocHelpers.FindAncestor<FlowDocument>(c) == Editor.Document && !PictureLayouts.LayoutOf(img).IsOverlay)

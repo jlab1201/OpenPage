@@ -245,7 +245,7 @@ Point at a table to show the **move handle** (a small teal square with a four-wa
 ## Pictures
 
 - **Insert › Pictures** adds a picture from a file at the cursor. You can also paste a picture or drag one in from Explorer.
-- Click a picture to select it, then drag a corner handle to resize it (the proportions are kept). The right-click menu and Insert tab can also make it larger or smaller.
+- Click a picture to select it, then drag a corner handle to resize it (the proportions are kept) or a side handle to stretch it. Drag the **round arrow** to rotate it (Shift: 15° steps). A see-through copy shows the result while you drag; the text moves when you let go, and **Esc** cancels. A picture in the text never gets wider than the text. The right-click menu and Insert tab can also make it larger or smaller.
 - Drag a picture to move it: an in-line picture moves to the place in the text where you drop it, and a picture with text wrapping moves to the paragraph you drop it on, to its left, center or right.
 - The **move handle**, a teal square with a four-way arrow, appears outside the top-left corner of the selected picture, shape or text box, and of one you point at. Drag it to move the object; the pointer shows a four-way arrow over it and over pictures in front of or behind the text.
 - **References › Insert Caption** adds a numbered caption such as "Figure 1" above or below it.

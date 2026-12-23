@@ -48,8 +48,16 @@ public partial class MainWindow
         PageHost.Children.Insert(PageHost.Children.IndexOf(_frontPictures) + 1, _shapeLayer);
         _shapeTextLayer = new ShapeTextEditLayer();
         PageHost.Children.Add(_shapeTextLayer);
-        _shapeLayer.Resized += r => { if (SelectedShape() is ShapeElement s) ApplyShapeRect(s, r); };
-        _shapeLayer.Rotated += a => { if (SelectedShape() is ShapeElement s) RotateShapeTo(s, a); };
+        _shapeLayer.Resized += r =>
+        {
+            if (SelectedShape() is ShapeElement s) ApplyShapeRect(s, r);
+            else if (SelectedPicture() is Image img && !Editor.IsReadOnly) ApplyPictureRect(img, r); // MainWindow.PictureLayout.cs
+        };
+        _shapeLayer.Rotated += a =>
+        {
+            if (SelectedShape() is ShapeElement s) RotateShapeTo(s, a);
+            else if (SelectedPicture() is Image img && !Editor.IsReadOnly) RotatePictureTo(img, a);
+        };
         _shapeLayer.Adjusted += (i, p) => { if (SelectedShape() is ShapeElement s) AdjustShape(s, i, p); };
         _shapeLayer.LineMoved += (a, b) => { if (SelectedShape() is ShapeElement s) MoveLineEnds(s, a, b); };
         _shapeLayer.DrawCompleted += (a, b) => FinishDrawing(a, b);
@@ -229,10 +237,22 @@ public partial class MainWindow
 
     #region Selection chrome
 
-    /// <summary>Selection hook (MainWindow.PictureLayout.cs UpdatePictureChrome): the shape handles.</summary>
-    private void UpdateShapeChrome(ShapeElement s, Rect? rect)
+    /// <summary>Selection hook (MainWindow.PictureLayout.cs UpdatePictureChrome): frame and handles of the selected shape or picture.</summary>
+    private void UpdateShapeChrome(Image img, Rect? rect)
     {
         if (_shapeLayer == null) return;
+        if (img is not null and not ShapeElement && rect is Rect { IsEmpty: false } box)
+        {
+            var pl = PictureLayouts.LayoutOf(img);
+            var source = img.Source;
+            _shapeLayer.SetSelection(new ShapeSelectionInfo
+            {
+                Rect = box, Angle = pl.RotationDegrees, IsPicture = true, Locked = Editor.IsReadOnly, Zoom = ZoomTransform.ScaleX, MaxBoxWidth = PictureRoom(img),
+                DrawPreview = (dc, r, angle) => FloatingPictureLayer.DrawPicture(dc, source, r, pl with { Rotation = (int)Math.Round(angle * 60000) }),
+            });
+            return;
+        }
+        var s = img as ShapeElement;
         if (s?.Shape == null || rect is not Rect r || r.IsEmpty || _shapeBox != null) { _shapeLayer.SetSelection(null); return; }
         var l = PictureLayouts.LayoutOf(s);
         var sel = new ShapeSelectionInfo { Rect = r, Angle = l.RotationDegrees, IsLine = s.Shape.IsLine };
@@ -551,6 +571,7 @@ public partial class MainWindow
     {
         if (_shapeBox != null) CloseShapeBox();
         CancelDrawing();
+        _shapeLayer?.CancelDrag();
         _shapeLayer?.SetSelection(null);
     }
 
@@ -565,6 +586,7 @@ public partial class MainWindow
         if (e.Handled) return;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var mods = Keyboard.Modifiers;
+        if (key == Key.Escape && _shapeLayer.IsDragging) { _shapeLayer.CancelDrag(); e.Handled = true; return; }
         if (key == Key.Escape && _shapeLayer.IsDrawing) { CancelDrawing(); Flash(""); e.Handled = true; return; }
         if (key == Key.Escape && _shapeBox != null) { EndShapeTextEdit(); e.Handled = true; return; }
         if (_shapeBox != null || !Editor.IsKeyboardFocusWithin) return;

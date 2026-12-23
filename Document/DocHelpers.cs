@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
@@ -10,10 +11,19 @@ using System.Windows.Media.Imaging;
 namespace OpenPage.Document;
 
 /// <summary>Original bytes of an embedded picture, kept on Image.Tag so saving doesn't re-encode it.</summary>
+/// <remarks>
+/// WPF's undo writes every removed Image out with XamlWriter, its Tag included, and never reads it back (EmbeddedRepair
+/// restores the picture). The bytes are hidden from it: one XAML element per byte took about 5 s per MB for each resize,
+/// deletion or undo.
+/// </remarks>
 /// <param name="OriginalRunXml">For pictures read from a .docx: the complete original w:r (see Ooxml.cs).</param>
 /// <param name="OriginalWidth">Display width when read, to detect resizing (px).</param>
 /// <param name="OriginalHeight">Display height when read (px).</param>
-public record ImageData(byte[] Bytes, string ContentType, string OriginalRunXml = null, double OriginalWidth = 0, double OriginalHeight = 0);
+public record ImageData(
+    [property: DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] byte[] Bytes,
+    string ContentType,
+    [property: DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] string OriginalRunXml = null,
+    double OriginalWidth = 0, double OriginalHeight = 0);
 
 public static class DocHelpers
 {

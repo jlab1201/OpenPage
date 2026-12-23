@@ -49,7 +49,7 @@ public partial class MainWindow
         // Developer shortcut: OPENPAGE_SELFTEST_ONLY=shapes (or pdf: opening PDFs; pdfedit: Edit as PDF; objects: move handles,
         // PDF pictures / shapes / signatures; watermark: the Watermark Remover; password: saving without a password) runs just one area's steps.
         var only = Environment.GetEnvironmentVariable("OPENPAGE_SELFTEST_ONLY");
-        if (only is "shapes" or "pdf" or "pdfedit" or "objects" or "watermark" or "password" or "merge" or "printpreview" or "readmode" or "wmnav" or "atomicsave" or "backstagelook" or "inputlimits" or "fonturi" or "signature" or "pwsave" or "pdfperm" or "docxprotect" or "pdflimits" or "reviewfix" or "savecrash" or "docxshapes")
+        if (only is "shapes" or "pdf" or "pdfedit" or "objects" or "watermark" or "password" or "merge" or "printpreview" or "readmode" or "wmnav" or "atomicsave" or "backstagelook" or "inputlimits" or "fonturi" or "signature" or "pwsave" or "pdfperm" or "docxprotect" or "pdflimits" or "reviewfix" or "savecrash" or "docxshapes" or "picresize")
         {
             if (only == "pwsave") SelfTestPwSave(Step, folder); else
             if (only == "pdfperm") SelfTestPdfPerm(Step, folder); else
@@ -71,6 +71,7 @@ public partial class MainWindow
             else if (only == "pdflimits") SelfTestPdfLimits(Step, folder);
             else if (only == "reviewfix") SelfTestReviewFix(Step, folder);
             else if (only == "docxshapes") SelfTestDocxShapes(Step, folder);
+            else if (only == "picresize") SelfTestPicResize(Step, folder);
             else if (only == "savecrash") SelfTestSaveCrash(Step, folder);
             else SelfTestPdfImport(Step, folder);
             log.AppendLine($"\n{passed} passed, {failed} failed");
@@ -265,11 +266,11 @@ public partial class MainWindow
             var img = DocHelpers.ImagesIn(new TextRange(Editor.Document.ContentStart, Editor.Document.ContentEnd)).First();
             var container = (InlineUIContainer)img.Parent;
             Editor.Selection.Select(container.ElementStart, container.ElementEnd);
-            UpdateImageAdorner();
-            var shown = _imageAdorner != null;
+            UpdateLayout();
+            UpdatePictureChrome();
+            var shown = _shapeLayer.Selection is { IsPicture: true } && _shapeLayer.PictureHandles.Count > 0;
             Editor.CaretPosition = Editor.Document.ContentEnd.GetInsertionPosition(LogicalDirection.Backward);
-            UpdateImageAdorner();
-            return shown && _imageAdorner == null;
+            return shown && _shapeLayer.Selection == null;
         });
         Step("picture original size", () =>
         {
@@ -516,6 +517,7 @@ public partial class MainWindow
     partial void SelfTestReviewFix(Action<string, Func<bool>> step, string folder);  // MainWindow.ReviewFixTest.cs (group reviewfix)
     partial void SelfTestFontUri(Action<string, Func<bool>> step, string folder);  // MainWindow.FontUriTest.cs (group fonturi)
     partial void SelfTestDocxShapes(Action<string, Func<bool>> step, string folder);  // MainWindow.DocxShapesTest.cs (group docxshapes)
+    partial void SelfTestPicResize(Action<string, Func<bool>> step, string folder);   // MainWindow.PicResizeTest.cs (group picresize)
     partial void SelfTestSignature(Action<string, Func<bool>> step, string folder);  // MainWindow.SignatureTest.cs (group signature)
     partial void SelfTestPdfLimits(Action<string, Func<bool>> step, string folder);  // MainWindow.PdfLimitsTest.cs (group pdflimits)
 

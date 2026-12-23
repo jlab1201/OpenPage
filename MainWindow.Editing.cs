@@ -20,7 +20,6 @@ public static class RibbonCommands
 /// <summary>Right-click menu, picture resizing, Font/Paragraph dialogs, search highlights and Go To.</summary>
 public partial class MainWindow
 {
-    private ImageResizeAdorner _imageAdorner;
     private SearchHighlightAdorner _searchAdorner;
 
     private void InitEditingExtras()
@@ -39,7 +38,6 @@ public partial class MainWindow
     /// <summary>Clears per-document overlays when a different document is shown.</summary>
     private void OnDocumentReplaced()
     {
-        RemoveImageAdorner();
         _searchAdorner?.SetRanges(null);
     }
 
@@ -129,11 +127,11 @@ public partial class MainWindow
 
     #endregion
 
-    #region Picture resizing
+    #region Selecting pictures
 
     private void Editor_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        // Clicking a picture selects it (Word behaviour) so it can be resized, copied or deleted.
+        // Clicking a picture selects it (Word behaviour) so it can be resized (handles: Controls/ShapeEditLayer.cs), copied or deleted.
         if (IsEditingHeaderFooter) return; // MainWindow.HeaderFooter.cs handles clicks in the dimmed body
         if (e.OriginalSource is Image { Parent: InlineUIContainer container } img)
         {
@@ -142,33 +140,6 @@ public partial class MainWindow
             e.Handled = true;
             ArmPictureDrag(img, e); // drag to move it in the text (MainWindow.PictureDrag.cs)
         }
-    }
-
-    private void UpdateImageAdorner()
-    {
-        var sel = Editor.Selection;
-        Image selected = null;
-        if (!sel.IsEmpty)
-        {
-            var images = DocHelpers.ImagesIn(sel).Take(2).ToList();
-            if (images.Count == 1 && sel.Text.Trim().Length == 0) selected = images[0];
-        }
-        if (_imageAdorner != null && selected != null && ReferenceEquals(_imageAdorner.AdornedElement, selected)) return;
-        RemoveImageAdorner();
-        if (selected == null) return;
-
-        var layer = AdornerLayer.GetAdornerLayer(selected);
-        if (layer == null) return;
-        _imageAdorner = new ImageResizeAdorner(selected, _page.ContentWidth);
-        _imageAdorner.Resized += () => { MarkDirty(); _changedSinceAutosave = true; _statsTimer.Start(); };
-        layer.Add(_imageAdorner);
-    }
-
-    private void RemoveImageAdorner()
-    {
-        if (_imageAdorner == null) return;
-        AdornerLayer.GetAdornerLayer(_imageAdorner.AdornedElement)?.Remove(_imageAdorner);
-        _imageAdorner = null;
     }
 
     #endregion

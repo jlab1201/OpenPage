@@ -2,6 +2,12 @@
 
 All notable changes to OpenPage. The newest version is first. For what OpenPage does, see [README.md](README.md) and [docs/UserGuide.md](docs/UserGuide.md).
 
+- Unreleased (after 1.8.0): **Better picture resizing and rotating.**
+  - The page stays still while you drag a picture's handles, and a see-through preview follows the mouse. The new size applies when you let go, as one undo step; Esc cancels.
+  - The frame, handles and resize arrows of a rotated or flipped picture turn with it, and a rotated picture is no longer cut off after resizing.
+  - Pictures have side handles to stretch them and a handle to rotate them (Shift: 15° steps).
+  - Resizing, rotating, deleting or undoing a large photo no longer freezes the window for seconds, and neither does the spelling check after an edit.
+  - Resize handles on shapes apply the change when the mouse button is released.
 - 1.8.0: **Word horizontal lines and safer printing.**
   - Horizontal lines from Word documents (the older "horizontal line" kind, from Word's Horizontal Line command or pasted HTML) now open as lines instead of gray "Shape" boxes, and are kept on save and PDF export.
   - Printing, Print Preview, Publish as PDF and Save As PDF show an error message instead of closing OpenPage when the printer or driver reports an error.

@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -17,13 +16,12 @@ public sealed record FloatingPicture(Image Image, ImageSource Source, Rect Rect,
  * Pictures that left the text flow (PictureLayout.cs), drawn in the page view (MainWindow.PictureLayout.cs):
  *  - Behind: between the white pages (PageBack) and the transparent editor: text is drawn over them. Not hit-testable;
  *    a click where there is no text (or Ctrl+click) selects them (MainWindow.PictureLayout.cs).
- *  - Front: above the editor and the page margins. Its pictures can be clicked and dragged. It also draws the selection
- *    chrome of the selected picture: frame, corner handles (behind / in front pictures; in line and wrapped pictures
- *    keep ImageResizeAdorner) and Word's Layout Options button next to the top-right corner.
+ *  - Front: above the editor and the page margins. Its pictures can be clicked and dragged. It also shows Word's Layout
+ *    Options button next to the top-right corner of the selected picture; the frame and the resize / rotation handles are
+ *    ShapeEditLayer's, for pictures and shapes alike.
  * Coordinates are the layer's own, which are the Editor's (same origin in the page host).
  * Floating objects: the items are pictures or shapes (Document/Shapes: ShapeElement derives from Image), drawn by
- * DrawObject; for a selected shape this layer keeps the drag area and the Layout Options button while ShapeEditLayer
- * draws the frame and the shape handles (resize, rotate, adjust).
+ * DrawObject. A rotated picture is hit on its rotated outline.
  * Move handle (MoveHandle.cs): the selected object - picture or shape, in line, wrapped or floating - and an object under
  * the mouse (SetHover, from MainWindow.PictureDrag.cs) get the four-way arrow square outside the top-left corner of their
  * bounding box. Pressing it raises MoveHandleDown (MainWindow selects the object, then starts this layer's drag for a
@@ -37,17 +35,15 @@ public sealed class FloatingPictureLayer : FrameworkElement
     private readonly VisualCollection _children;
     private readonly bool _front;
     private IReadOnlyList<FloatingPicture> _items = Array.Empty<FloatingPicture>();
-    private readonly Thumb[] _thumbs = new Thumb[4];
     private readonly Button _optionsButton;
     private Rect? _selection;          // selected picture (layer coordinates)
-    private bool _selectionFloats;     // behind / in front: draggable, handles drawn here
-    private bool _selectionShape;      // a shape: ShapeEditLayer draws its frame and handles
+    private bool _selectionFloats;     // behind / in front: draggable
+    private IReadOnlyList<Point> _handles = Array.Empty<Point>(); // the picture's handles: the buttons keep clear of them
+    private double _handleRadius;
     private FloatingPicture _dragItem;
     private Point _dragStart;
     private Vector _dragDelta;
     private bool _dragging;
-    private Rect _resizeRect;
-    private double _ratio;
     private readonly Border _moveHandle;
     private Image _hoverImage;          // object under the mouse (its move handle shows when it isn't the selected one)
     private Rect _hoverBounds;
@@ -60,9 +56,6 @@ public sealed class FloatingPictureLayer : FrameworkElement
 
     /// <summary>A drag of the selected floating picture ended: the picture and the move (layer units).</summary>
     public event Action<Image, Vector> PictureMoved;
-
-    /// <summary>A corner drag ended: the new rectangle of the selected floating picture.</summary>
-    public event Action<Rect> PictureResized;
 
     /// <summary>The Layout Options button was clicked (the button, for placing a popup).</summary>
     public event Action<FrameworkElement> LayoutOptionsClick;
@@ -79,17 +72,6 @@ public sealed class FloatingPictureLayer : FrameworkElement
         IsHitTestVisible = front;
         SnapsToDevicePixels = true;
         if (!front) return;
-        var cursors = new[] { Cursors.SizeNWSE, Cursors.SizeNESW, Cursors.SizeNESW, Cursors.SizeNWSE };
-        for (int i = 0; i < 4; i++)
-        {
-            int corner = i;
-            var t = new Thumb { Width = 9, Height = 9, Cursor = cursors[i], Template = HandleTemplate(), Visibility = Visibility.Collapsed };
-            t.DragStarted += (_, _) => { _resizeRect = _selection ?? Rect.Empty; _ratio = _resizeRect.Height / Math.Max(1, _resizeRect.Width); };
-            t.DragDelta += (_, e) => ResizeDrag(corner, e.HorizontalChange);
-            t.DragCompleted += (_, _) => { if (_selection is Rect r && SelectedImage != null) PictureResized?.Invoke(r); };
-            _thumbs[i] = t;
-            _children.Add(t);
-        }
         _optionsButton = new Button
         {
             Width = 24, Height = 24, Focusable = false, Visibility = Visibility.Collapsed, ToolTip = "Layout Options",
@@ -114,7 +96,32 @@ public sealed class FloatingPictureLayer : FrameworkElement
 
     /// <summary>The move handle's square (self-test; null when hidden), layer coordinates.</summary>
     public Rect? MoveHandleRect => _moveHandle?.Visibility == Visibility.Visible && HandleBounds is Rect b
-        ? new Rect(MoveHandle.PositionFor(DragOffset(b)), new Size(MoveHandle.Size, MoveHandle.Size)) : null;
+        ? MoveHandlePlace(b) : null;
+
+    /// <summary>The Layout Options button's square (null when hidden), layer coordinates.</summary>
+    public Rect? OptionsButtonRect => _optionsButton?.Visibility == Visibility.Visible && _selection is Rect r ? OptionsPlace(r) : null;
+
+    private Rect MoveHandlePlace(Rect bounds)
+    {
+        var r = new Rect(MoveHandle.PositionFor(DragOffset(bounds)), new Size(MoveHandle.Size, MoveHandle.Size));
+        return _hoverImage != null ? r : ClearOfHandles(r, -1);
+    }
+
+    private Rect OptionsPlace(Rect r)
+    {
+        if (SelectedImage is not ShapeElement && _selectionFloats) r = BoundsOf(SelectedImage, r);
+        r = DragOffset(r);
+        return ClearOfHandles(new Rect(r.Right + 8, r.Top, 24, 24), 1);
+    }
+
+    /// <summary>Moves a button sideways until it covers none of the picture's handles.</summary>
+    private Rect ClearOfHandles(Rect r, int direction)
+    {
+        if (_dragging) return r;
+        bool Covers(Point h) => (h - new Point(Math.Clamp(h.X, r.Left, r.Right), Math.Clamp(h.Y, r.Top, r.Bottom))).Length < _handleRadius + 1;
+        for (int i = 0; i < 100 && _handles.Any(Covers); i++) r.X += direction * 4;
+        return r;
+    }
 
     /// <summary>The object the move handle belongs to: the hovered one, else the selected one.</summary>
     public Image HandleTarget => _hoverImage ?? (_selection != null ? SelectedImage : null);
@@ -174,7 +181,7 @@ public sealed class FloatingPictureLayer : FrameworkElement
         if (!_front || img == null) return;
         var item = _items.FirstOrDefault(i => ReferenceEquals(i.Image, img));
         if (item == null && ReferenceEquals(img, SelectedImage) && _selection is Rect s)
-            item = new FloatingPicture(img, null, s, PictureLayouts.LayoutOf(img), -1, Rect.Empty); // a behind-text one (drawn by the other layer)
+            item = new FloatingPicture(img, img.Source, s, PictureLayouts.LayoutOf(img), -1, Rect.Empty); // a behind-text one (drawn by the other layer)
         if (item == null) return;
         _hoverImage = null;
         UpdateMoveHandle();
@@ -191,16 +198,17 @@ public sealed class FloatingPictureLayer : FrameworkElement
     }
 
     /// <summary>Shows the chrome around the selected picture (rect in layer coordinates; null hides it).</summary>
-    public void SetSelection(Image image, Rect? rect, bool floats, PictureWrap wrap)
+    public void SetSelection(Image image, Rect? rect, bool floats, PictureWrap wrap, IReadOnlyList<Point> handles = null, double handleRadius = 0,
+                             bool locked = false)
     {
         if (!_front) return;
         if (_dragging) return;
         SelectedImage = rect == null ? null : image;
         _selection = rect;
         _selectionFloats = floats && rect != null;
-        _selectionShape = image is ShapeElement && rect != null;
-        foreach (var t in _thumbs) t.Visibility = _selectionFloats && !_selectionShape ? Visibility.Visible : Visibility.Collapsed;
-        _optionsButton.Visibility = rect != null ? Visibility.Visible : Visibility.Collapsed;
+        _handles = handles ?? Array.Empty<Point>();
+        _handleRadius = handleRadius;
+        _optionsButton.Visibility = rect != null && !locked ? Visibility.Visible : Visibility.Collapsed;
         if (_optionsButton.Content is Image icon) icon.Source = PictureIcons.Wrap(wrap);
         if (_hoverImage != null && ReferenceEquals(_hoverImage, SelectedImage)) _hoverImage = null;
         UpdateMoveHandle();
@@ -220,15 +228,8 @@ public sealed class FloatingPictureLayer : FrameworkElement
     protected override Size ArrangeOverride(Size finalSize)
     {
         if (!_front) return finalSize;
-        var r = _selection ?? new Rect(0, 0, 0, 0);
-        if (_dragging) r.Offset(_dragDelta);
-        double s = 4.5;
-        _thumbs[0].Arrange(new Rect(r.Left - s, r.Top - s, 9, 9));
-        _thumbs[1].Arrange(new Rect(r.Right - s, r.Top - s, 9, 9));
-        _thumbs[2].Arrange(new Rect(r.Left - s, r.Bottom - s, 9, 9));
-        _thumbs[3].Arrange(new Rect(r.Right - s, r.Bottom - s, 9, 9));
-        _optionsButton.Arrange(new Rect(r.Right + 8, r.Top, 24, 24));
-        if (HandleBounds is Rect hb) _moveHandle.Arrange(new Rect(MoveHandle.PositionFor(DragOffset(hb)), new Size(MoveHandle.Size, MoveHandle.Size)));
+        _optionsButton.Arrange(_selection is Rect r ? OptionsPlace(r) : new Rect(0, 0, 0, 0));
+        if (HandleBounds is Rect hb) _moveHandle.Arrange(MoveHandlePlace(hb));
         else _moveHandle.Arrange(new Rect(0, 0, 0, 0));
         return finalSize;
     }
@@ -236,7 +237,7 @@ public sealed class FloatingPictureLayer : FrameworkElement
     protected override void OnQueryCursor(QueryCursorEventArgs e)
     {
         // The move cursor over floating objects (the handles keep their own cursors).
-        if (_front && (_dragging || e.OriginalSource == this && (ItemAt(e.GetPosition(this)) != null || _selection is Rect s && _selectionFloats && s.Contains(e.GetPosition(this)))))
+        if (_front && (_dragging || e.OriginalSource == this && (ItemAt(e.GetPosition(this)) != null || InSelection(e.GetPosition(this)))))
         {
             e.Cursor = Cursors.SizeAll;
             e.Handled = true;
@@ -248,14 +249,13 @@ public sealed class FloatingPictureLayer : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         foreach (var item in _items) DrawObject(dc, item.Image, item.Source, item.Rect, item.Layout);
-        if (!_front || _selection is not Rect sel) return;
-        if (_dragging)
-        {
-            sel.Offset(_dragDelta);
-            if (_dragItem != null) { dc.PushOpacity(0.5); DrawObject(dc, _dragItem.Image, _dragItem.Source, sel, _dragItem.Layout); dc.Pop(); }
-        }
-        // A transparent fill makes the whole selected floating picture draggable (also when it lies behind the text).
-        dc.DrawRectangle(_selectionFloats ? Brushes.Transparent : null, _selectionShape && !_dragging ? null : FramePen, sel);
+        if (!_front || !_dragging || _selection is not Rect sel) return;
+        sel.Offset(_dragDelta);
+        if (_dragItem != null) { dc.PushOpacity(0.5); DrawObject(dc, _dragItem.Image, _dragItem.Source, sel, _dragItem.Layout); dc.Pop(); }
+        var turn = SelectedImage is ShapeElement ? null : PictureLayouts.TransformAround(PictureLayouts.LayoutOf(SelectedImage), sel);
+        if (turn != null) dc.PushTransform(turn);
+        dc.DrawRectangle(null, FramePen, sel);
+        if (turn != null) dc.Pop();
     }
 
     /// <summary>Draws a floating object: a shape (Document/Shapes) or a picture, with its rotation / flips (also for printing).</summary>
@@ -281,13 +281,20 @@ public sealed class FloatingPictureLayer : FrameworkElement
 
     #region Mouse
 
-    private FloatingPicture ItemAt(Point p) => _items.Where(i => i.Rect.Contains(p)).OrderByDescending(i => i.Layout.RelativeHeight).FirstOrDefault();
+    /// <summary>The topmost floating object at a point.</summary>
+    public FloatingPicture ItemAt(Point p) => _items.Where(i => Hits(i.Image, i.Rect, p)).OrderByDescending(i => i.Layout.RelativeHeight).FirstOrDefault();
+
+    /// <summary>True when a point is on a floating object: a picture's outline as rotated, a shape's box.</summary>
+    private static bool Hits(Image img, Rect rect, Point p) => img is ShapeElement ? rect.Contains(p) : PictureLayouts.Contains(PictureLayouts.LayoutOf(img), rect, p);
+
+    /// <summary>A point on the selected floating object: the whole of it is draggable (also when it lies behind the text).</summary>
+    private bool InSelection(Point p) => _selection is Rect s && _selectionFloats && SelectedImage != null && Hits(SelectedImage, s, p);
 
     protected override HitTestResult HitTestCore(PointHitTestParameters hit)
     {
         if (!_front) return null;
         var p = hit.HitPoint;
-        if (_selection is Rect s && _selectionFloats && s.Contains(p) || ItemAt(p) != null) return new PointHitTestResult(this, p);
+        if (InSelection(p) || ItemAt(p) != null) return new PointHitTestResult(this, p);
         return null;
     }
 
@@ -296,9 +303,9 @@ public sealed class FloatingPictureLayer : FrameworkElement
         var p = e.GetPosition(this);
         var item = ItemAt(p);
         // Clicking inside the selected picture (also one lying behind the text) starts a move.
-        if (_selection is Rect s && _selectionFloats && s.Contains(p) && SelectedImage != null
+        if (InSelection(p)
             && (item == null || ReferenceEquals(item.Image, SelectedImage) || item.Layout.RelativeHeight <= RelativeHeightOf(SelectedImage)))
-            item = _items.FirstOrDefault(i => ReferenceEquals(i.Image, SelectedImage)) ?? new FloatingPicture(SelectedImage, null, s, PictureLayouts.LayoutOf(SelectedImage), -1, Rect.Empty);
+            item = _items.FirstOrDefault(i => ReferenceEquals(i.Image, SelectedImage)) ?? new FloatingPicture(SelectedImage, SelectedImage.Source, _selection.Value, PictureLayouts.LayoutOf(SelectedImage), -1, Rect.Empty);
         if (item == null) return;
         PictureMouseDown?.Invoke(item.Image, e);
         e.Handled = true;
@@ -371,42 +378,14 @@ public sealed class FloatingPictureLayer : FrameworkElement
     protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
     {
         var item = ItemAt(e.GetPosition(this));
-        if (item == null && _selection is Rect s && _selectionFloats && s.Contains(e.GetPosition(this)))
+        if (item == null && InSelection(e.GetPosition(this)))
             item = _items.FirstOrDefault(i => ReferenceEquals(i.Image, SelectedImage));
         if (item == null) return;
         PictureMouseDown?.Invoke(item.Image, e);
         e.Handled = true;
     }
 
-    private void ResizeDrag(int corner, double dx)
-    {
-        if (_resizeRect.IsEmpty || _selection is not Rect) return;
-        // Proportions are kept; the opposite corner stays put.
-        var sign = corner is 1 or 3 ? 1 : -1;
-        var cur = _selection.Value;
-        var w = Math.Clamp(cur.Width + sign * dx, 8, 4000);
-        var h = Math.Max(4, w * _ratio);
-        double x = corner is 1 or 3 ? cur.Left : cur.Right - w;
-        double y = corner is 2 or 3 ? cur.Top : cur.Bottom - h;
-        _selection = new Rect(x, y, w, h);
-        InvalidateArrange();
-        InvalidateVisual();
-    }
-
     #endregion
-
-    private static ControlTemplate _template;
-
-    private static ControlTemplate HandleTemplate()
-    {
-        if (_template != null) return _template;
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.BackgroundProperty, Brushes.White);
-        border.SetValue(Border.BorderBrushProperty, Accent);
-        border.SetValue(Border.BorderThicknessProperty, new Thickness(1.2));
-        _template = new ControlTemplate(typeof(Thumb)) { VisualTree = border };
-        return _template;
-    }
 
     private static Brush Freeze(Brush b) { b.Freeze(); return b; }
     private static Pen FreezePen(Pen p) { p.Freeze(); return p; }

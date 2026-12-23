@@ -33,7 +33,7 @@ namespace OpenPage;
  *    the new layout (EmbeddedRepair restores the old Image on undo; clipboard copies keep the layout the same way).
  * Selecting: click a picture (wrapped / in front), or click a behind-text picture where there is no text (or Ctrl+click
  * anywhere on it). Selected behind / in-front pictures can be dragged (offsets updated, anchor moved to the paragraph
- * under the new position like Word), resized with the corner handles, deleted with Delete. Printing and PDF draw the
+ * under the new position like Word), resized and rotated with their handles (ShapeEditLayer, as every picture), deleted with Delete. Printing and PDF draw the
  * same pictures on the same pages (FloatingPicturePaginator, from the positions shown on screen).
  * Shapes (MainWindow.Shapes.cs) are floating objects too: ShapeElement derives from Image, so SelectedPicture, every
  * layout command, the menus, dragging, ReplacePicture (with a modify hook for the shape's properties) and printing apply
@@ -65,7 +65,9 @@ public partial class MainWindow
             else if (e.ClickCount == 2) ShowPictureLayoutDialog(0);
         };
         _frontPictures.PictureMoved += MoveFloatingPicture;
-        _frontPictures.PictureResized += ResizeFloatingPicture;
+        Editor.LayoutUpdated += (_, _) => FollowSelectedPicture();
+        ZoomTransform.Changed += (_, _) => { if (_chromeImage != null) UpdatePictureChrome(); }; // the handles keep their size on screen
+        EmbeddedRepair.Repaired += (box, _) => { if (box == Editor) UpdatePictureTab(); }; // undo / redo brought another Image element
         _frontPictures.LayoutOptionsClick += ShowLayoutOptions;
 
         Editor.PreviewMouseLeftButtonDown += PictureLayout_PreviewMouseDown;
@@ -77,7 +79,7 @@ public partial class MainWindow
                 ScheduleFloatingRefresh();
         };
         PagesChanged += () => { if (_hasFloatingPictures) RefreshFloatingPictures(); };
-        // A wrapped picture resized with its handles: its Figure follows (display only).
+        // A wrapped picture whose size changed in place (Larger / Smaller): its Figure follows (display only).
         EventManager.RegisterClassHandler(typeof(Image), SizeChangedEvent, new SizeChangedEventHandler((s, _) =>
         {
             if (s is Image { Parent: BlockUIContainer { Parent: Figure fig } } && Editor.Document != null
@@ -92,6 +94,7 @@ public partial class MainWindow
     /// <summary>SetDocument hook (before the editor owns the document): pictures take their layouts.</summary>
     private void PrepareFloatingPictures(FlowDocument doc, PageSetup page)
     {
+        _chromeImage = null;
         ResetShapes(); // MainWindow.Shapes.cs
         _hasFloatingPictures = PictureLayouts.PrepareDocument(doc, page) > 0;
         _figureParagraphs.Clear();
@@ -258,7 +261,7 @@ public partial class MainWindow
         // Behind-text pictures: a click where there is no text (or Ctrl+click) selects the topmost one under the mouse.
         if (_behindPictures.Items.Count == 0) return;
         var p = e.GetPosition(Editor);
-        var hit = _behindPictures.Items.Where(i => i.Rect.Contains(p)).OrderByDescending(i => i.Layout.RelativeHeight).FirstOrDefault();
+        var hit = _behindPictures.ItemAt(p);
         if (hit == null) return;
         bool overText = false;
         var pos = Editor.GetPositionFromPoint(p, false);
@@ -305,25 +308,38 @@ public partial class MainWindow
     {
         if (_frontPictures == null) return;
         var img = SelectedPicture();
+        _chromeImage = img;
+        _chromeRect = null;
+        _chromeLocked = Editor.IsReadOnly;
         if (img == null) { _frontPictures.SetSelection(null, null, false, PictureWrap.Inline); UpdateShapeChrome(null, null); return; }
         var l = PictureLayouts.LayoutOf(img);
         if (l.IsOverlay)
         {
-            RemoveImageAdorner(); // the anchor in the text is invisible: this layer draws the handles
             var item = _behindPictures.Items.Concat(_frontPictures.Items).FirstOrDefault(i => ReferenceEquals(i.Image, img));
-            _frontPictures.SetSelection(img, item?.Rect, true, l.Wrap);
-            UpdateShapeChrome(img as ShapeElement, item?.Rect); // handles of a selected shape (MainWindow.Shapes.cs)
+            UpdateShapeChrome(img, item?.Rect); // frame and handles (MainWindow.Shapes.cs)
+            _frontPictures.SetSelection(img, item?.Rect, true, l.Wrap, _shapeLayer?.PictureHandles, _shapeLayer?.HitRadius ?? 0, _chromeLocked && img is not ShapeElement);
             return;
         }
-        Rect? r = null;
-        try
+        _chromeRect = PictureRectInEditor(img);
+        UpdateShapeChrome(img, _chromeRect != null ? CurrentPictureRect(img) : null);
+        _frontPictures.SetSelection(img, _chromeRect, false, l.Wrap, _shapeLayer?.PictureHandles, _shapeLayer?.HitRadius ?? 0, _chromeLocked && img is not ShapeElement);
+    }
+
+    private Image _chromeImage;      // the picture the frame and handles are around, its box as drawn, and whether it was read-only
+    private Rect? _chromeRect;
+    private bool _chromeLocked;
+
+    /// <summary>After a layout pass: the frame and handles follow a selected in-line or wrapped picture that moved or changed.</summary>
+    private void FollowSelectedPicture()
+    {
+        if (_chromeImage == null || Editor.Document == null || _shapeLayer?.IsDragging == true) return;
+        if (_chromeLocked == Editor.IsReadOnly && !IsEditingHeaderFooter)
         {
-            if (img.IsVisible && img.ActualWidth > 0)
-                r = img.TransformToVisual(_frontPictures).TransformBounds(new Rect(0, 0, img.ActualWidth, img.ActualHeight));
+            if (PictureLayouts.LayoutOf(_chromeImage).IsOverlay) return; // RefreshFloatingPictures
+            var now = PictureRectInEditor(_chromeImage);
+            if (now is Rect a && _chromeRect is Rect b ? Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) + Math.Abs(a.Width - b.Width) + Math.Abs(a.Height - b.Height) < 0.1 : now == _chromeRect) return;
         }
-        catch (InvalidOperationException) { }
-        _frontPictures.SetSelection(img, r, false, l.Wrap);
-        UpdateShapeChrome(img as ShapeElement, img is ShapeElement ? CurrentPictureRect(img) : null);
+        UpdatePictureChrome();
     }
 
     private static (double W, double H) PictureSize(Image img) =>
@@ -480,13 +496,21 @@ public partial class MainWindow
             : x with { VAlign = align == "middle" ? "center" : align, VRelative = rel, VOffset = 0 });
     }
 
-    private Image RotatePicture(string kind) => ChangeSelectedLayout(l => kind switch
+    private Image RotatePicture(string kind)
     {
-        "right" => l with { Rotation = (l.Rotation + 5400000) % 21600000 },
-        "left" => l with { Rotation = (l.Rotation + 21600000 - 5400000) % 21600000 },
-        "flipV" => l with { FlipV = !l.FlipV },
-        _ => l with { FlipH = !l.FlipH },
-    });
+        if (kind is "right" or "left" && SelectedPicture() is Image img and not ShapeElement)
+        {
+            var l = PictureLayouts.LayoutOf(img);
+            return ReplaceRotated(img, l with { Rotation = (l.Rotation + (kind == "right" ? 5400000 : 21600000 - 5400000)) % 21600000 });
+        }
+        return ChangeSelectedLayout(l => kind switch
+        {
+            "right" => l with { Rotation = (l.Rotation + 5400000) % 21600000 },
+            "left" => l with { Rotation = (l.Rotation + 21600000 - 5400000) % 21600000 },
+            "flipV" => l with { FlipV = !l.FlipV },
+            _ => l with { FlipH = !l.FlipH },
+        });
+    }
 
     /// <summary>Move with Text (vertical position from the paragraph) / Fix Position on Page (from the page).</summary>
     private Image SetMoveWithText(bool move)
@@ -526,7 +550,7 @@ public partial class MainWindow
     }
 
     /// <summary>A behind / in-front picture dragged by delta (Editor units): new offsets; the anchor follows like Word.</summary>
-    private void MoveFloatingPicture(Image img, Vector delta) => MovePictureBy(img, delta);
+    private void MoveFloatingPicture(Image img, Vector delta) { if (!Editor.IsReadOnly) MovePictureBy(img, delta); }
 
     private Image MovePictureBy(Image img, Vector delta)
     {
@@ -568,17 +592,53 @@ public partial class MainWindow
         return ReplacePicture(img, next, moveTo: moveTo);
     }
 
-    private void ResizeFloatingPicture(Rect rect)
+    /// <summary>The width a picture's rotated bounding box may take where the picture is (no limit behind / in front of the text).</summary>
+    private double PictureRoom(Image img)
     {
-        var img = _frontPictures.SelectedImage;
-        if (img == null) return;
         var l = PictureLayouts.LayoutOf(img);
-        if (!l.IsOverlay || OverlayRect(img, l, out var pageIndex) is not Rect old) return;
-        // Keep the corner that didn't move: offsets change by the moved top-left corner.
+        if (l.IsOverlay || PictureLayouts.ContainerOf(img) is not TextElement c || DocHelpers.FindAncestor<Paragraph>(c) is not Paragraph para) return double.PositiveInfinity;
+        var room = TableOps.AvailableWidth(para.Parent, _page.ContentWidth);
+        room -= Math.Max(0, para.Margin.Left) + Math.Max(0, para.Margin.Right) + para.Padding.Left + para.Padding.Right;
+        if (!l.WrapsText) room -= Math.Max(0, para.TextIndent);
+        else if (l.Wrap != PictureWrap.TopAndBottom) room -= Units.EmuToPx(l.DistL) + Units.EmuToPx(l.DistR); // the Figure's padding
+        return Math.Max(24, room);
+    }
+
+    /// <summary>A resize handle was dragged: the picture gets the new box (Editor coordinates, unrotated). One undo step.</summary>
+    private Image ApplyPictureRect(Image img, Rect target)
+    {
+        var (w, h) = PictureSize(img);
+        if (Math.Abs(target.Width - w) < 0.1 && Math.Abs(target.Height - h) < 0.1) return img;
+        var l = PictureLayouts.LayoutOf(img);
         var next = l;
-        if (Math.Abs(rect.X - old.X) > 0.1 && l.HAlign == null) next = next with { HOffset = l.HOffset + Units.PxToEmu(rect.X - old.X) };
-        if (Math.Abs(rect.Y - old.Y) > 0.1 && l.VAlign == null) next = next with { VOffset = l.VOffset + Units.PxToEmu(rect.Y - old.Y) };
-        ReplacePicture(img, next, rect.Width, rect.Height);
+        if (l.IsOverlay && OverlayRect(img, l, out _) is Rect old && OverlayRect(img, l with { HAlign = null, HOffset = 0, VAlign = null, VOffset = 0 }, out _) is Rect origin)
+        {
+            // An aligned picture stays aligned when that is where the handle put it.
+            double Aligned(string align, double start, double shrink) =>
+                start + shrink * (align switch { "center" => 0.5, "right" or "bottom" or "outside" => 1, _ => 0 });
+            if (Math.Abs(Aligned(l.HAlign, old.X, old.Width - target.Width) - target.X) > 0.1)
+                next = next with { HAlign = null, HOffset = Units.PxToEmu(target.X - origin.X) };
+            if (Math.Abs(Aligned(l.VAlign, old.Y, old.Height - target.Height) - target.Y) > 0.1)
+                next = next with { VAlign = null, VOffset = Units.PxToEmu(target.Y - origin.Y) };
+        }
+        return ReplacePicture(img, next, target.Width, target.Height);
+    }
+
+    /// <summary>The rotation handle was dragged. One undo step.</summary>
+    private Image RotatePictureTo(Image img, double degrees)
+    {
+        var rot = (int)(Math.Round(degrees * 60000) % 21600000);
+        if (rot < 0) rot += 21600000;
+        var l = PictureLayouts.LayoutOf(img);
+        return rot == l.Rotation ? img : ReplaceRotated(img, l with { Rotation = rot });
+    }
+
+    /// <summary>Gives a picture a layout with another rotation; one in the text shrinks when it would be wider than its room.</summary>
+    private Image ReplaceRotated(Image img, PictureLayoutInfo next)
+    {
+        var (w, h) = PictureSize(img);
+        var (nw, nh) = PictureLayouts.FitWidth(w, h, next.RotationDegrees, PictureRoom(img));
+        return nw < w ? ReplacePicture(img, next, nw, nh) : ReplacePicture(img, next);
     }
 
     private Image SetPictureSize(double? width, double? height)

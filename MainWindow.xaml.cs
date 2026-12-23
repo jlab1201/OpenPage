@@ -501,13 +501,12 @@ public partial class MainWindow : Window
 
     private void Editor_SelectionChanged(object sender, RoutedEventArgs e)
     {
-        UpdateImageAdorner();
         UpdateToolbar();
         EnsureCaretVisible();
         UpdatePageStatus();
         UpdateRulers();
         UpdateTableTabs(); // Table Design / Table Layout contextual tabs (MainWindow.Tables.cs)
-        UpdatePictureTab(); // Picture Format contextual tab (MainWindow.PictureLayout.cs)
+        UpdatePictureTab(); // Picture Format contextual tab, frame and handles (MainWindow.PictureLayout.cs)
     }
 
     private void Editor_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
